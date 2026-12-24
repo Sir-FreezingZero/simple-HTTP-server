@@ -181,9 +181,9 @@ public class AppTest {
         assertFalse(shell("ls " + DIR).contains("new.txt\n"));
 
         see(By.text("QR code")).click();
-        see(By.text("Close"));
+        see(words("close")); // dialogs may show it in capitals
         shot("4-qr");
-        see(By.text("Close")).click();
+        see(words("close")).click();
         see(By.text("Log")).click();
         see(By.textContains("DELETE /new.txt"));
         shot("5-log");
