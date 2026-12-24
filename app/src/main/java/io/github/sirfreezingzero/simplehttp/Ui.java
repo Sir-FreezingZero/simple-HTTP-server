@@ -237,7 +237,9 @@ final class Ui {
 
     static Intent folderPicker() {
         // Up to Android 10 the picker hides internal storage unless asked; later versions ignore this.
-        return new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).putExtra("android.content.extra.SHOW_ADVANCED", true);
+        return new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
+                .putExtra("android.content.extra.SHOW_ADVANCED", true) // the name changed between versions
+                .putExtra("android.provider.extra.SHOW_ADVANCED", true);
     }
 
     /** Keeps content clear of the status bar, navigation bar, cutout and keyboard. */

@@ -99,6 +99,7 @@ public final class ViewerActivity extends Activity {
     private void open() {
         int mine = ++load;
         close();
+        clearConsole();
         internet = prefs.on(Prefs.INTERNET);
         hint.setVisibility(View.GONE);
         progress.setVisibility(View.VISIBLE);
@@ -254,12 +255,14 @@ public final class ViewerActivity extends Activity {
         t.setPadding(ui.dp(20), ui.dp(16), ui.dp(20), 0);
         ScrollView s = new ScrollView(this);
         s.addView(t);
-        new AlertDialog.Builder(this).setView(s).setPositiveButton("Close", null).setNeutralButton("Clear", (d, w) -> {
-            messages.clear();
-            errors = 0;
-            console.setText("Console");
-            console.setTextColor(getColor(R.color.text));
-        }).show();
+        new AlertDialog.Builder(this).setView(s).setPositiveButton("Close", null).setNeutralButton("Clear", (d, w) -> clearConsole()).show();
+    }
+
+    private void clearConsole() {
+        messages.clear();
+        errors = 0;
+        console.setText("Console");
+        console.setTextColor(getColor(R.color.text));
     }
 
     private void openInBrowser() {

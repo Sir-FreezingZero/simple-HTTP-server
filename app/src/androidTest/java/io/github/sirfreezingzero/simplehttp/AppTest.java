@@ -93,7 +93,7 @@ public class AppTest {
                     chosen |= next != null;
                 } else if (next == null) {
                     for (BySelector s : new BySelector[]{By.text("site"), By.text("Download"),
-                            By.text(Pattern.compile("(sdk_|Android SDK).*")), By.desc("Show roots")}) {
+                            By.text(Pattern.compile("(sdk_|Android SDK).*")), By.text("Downloads"), By.desc("Show roots")}) {
                         if (next == null) next = device.findObject(s);
                     }
                 }
@@ -232,11 +232,31 @@ public class AppTest {
         see(By.textContains("Internal storage/Download/site")).click();
         see(By.text("Title from script"));
 
+        see(By.text("Console")); // no errors counted
+
+        // --- the same page in another browser: stays up on its own, but only for the one-time link
+        see(By.text("Browser")).click();
+        for (int i = 0; i < 20 && ServerService.keptOrigin() == null; i++) SystemClock.sleep(250);
+        String origin = ServerService.keptOrigin();
+        assertNotNull(origin);
+        SystemClock.sleep(3000);
+        app.startActivity(new Intent(app, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK));
+        see(By.text("Open in your browser"));
+        assertEquals(403, ((java.net.HttpURLConnection) new URL(origin + "/index.html").openConnection()).getResponseCode());
+        see(By.text("Stop")).click();
+        assertTrue(device.wait(Until.gone(By.text("Open in your browser")), 5000));
+
+        // --- sharing ends when the network does
+        see(By.text("File Sharing")).click();
+        see(By.text("Start")).click();
+        see(By.text("Sharing"));
+        shell("svc wifi disable");
+        see(By.textStartsWith("Stopped: the network"));
+        shell("svc wifi enable");
+
         // --- dark theme
         shell("cmd uimode night yes");
-        see(By.text("Close")).click();
-        see(By.text("File Sharing")).click();
-        SystemClock.sleep(1500);
+        SystemClock.sleep(3000);
         shot("9-share-dark");
         shell("cmd uimode night no");
     }
