@@ -128,8 +128,9 @@ final class Ui {
 
         void enable(boolean on) {
             setEnabled(on);
-            setAlpha(on ? 1 : 0.45f);
-            for (int i = 1; i < getChildCount(); i++) getChildAt(i).setEnabled(on);
+            setAlpha(on ? 1 : 0.55f);
+            // A disabled Switch turns grey and reads as off, so it keeps its colour and only fades.
+            for (int i = 1; i < getChildCount(); i++) if (!(getChildAt(i) instanceof Switch)) getChildAt(i).setEnabled(on);
         }
     }
 

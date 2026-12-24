@@ -15,6 +15,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
 import androidx.test.uiautomator.By;
 import androidx.test.uiautomator.BySelector;
+import androidx.test.uiautomator.StaleObjectException;
 import androidx.test.uiautomator.UiDevice;
 import androidx.test.uiautomator.UiObject2;
 import androidx.test.uiautomator.Until;
@@ -77,25 +78,29 @@ public class AppTest {
         return By.text(Pattern.compile(regex, Pattern.CASE_INSENSITIVE));
     }
 
+    /** Drives the system folder picker, which differs between Android versions. */
     private void pickSiteFolder() throws Exception {
-        long end = SystemClock.uptimeMillis() + 60_000;
+        long end = SystemClock.uptimeMillis() + 90_000;
+        boolean chosen = false;
         while (SystemClock.uptimeMillis() < end) {
             device.waitForIdle();
-            UiObject2 allow = device.findObject(words("allow|allow access to.*"));
-            if (allow != null) {
-                allow.click();
-                SystemClock.sleep(1500);
-                UiObject2 sure = device.findObject(words("allow")); // Android 10 and 11+ then ask once more
-                if (sure != null) sure.click();
-                return;
-            }
-            boolean inside = device.hasObject(By.text("index.html"));
-            UiObject2 next = inside ? device.findObject(words("use this folder")) : device.findObject(By.text("site"));
-            if (next == null && !inside) next = device.findObject(By.text("Download"));
-            if (next == null && !inside) next = device.findObject(By.text(Pattern.compile("(sdk_|Android SDK).*")));
-            if (next == null && !inside) next = device.findObject(By.desc("Show roots"));
-            if (next != null) next.click();
             SystemClock.sleep(1500);
+            try {
+                if (chosen && device.hasObject(By.pkg(app.getPackageName()).depth(0))) return;
+                UiObject2 next = device.findObject(words("allow"));
+                if (next == null && device.hasObject(By.text("index.html"))) {
+                    next = device.findObject(words("use this folder|allow access to.*"));
+                    chosen |= next != null;
+                } else if (next == null) {
+                    for (BySelector s : new BySelector[]{By.text("site"), By.text("Download"),
+                            By.text(Pattern.compile("(sdk_|Android SDK).*")), By.desc("Show roots")}) {
+                        if (next == null) next = device.findObject(s);
+                    }
+                }
+                if (next != null) next.click();
+            } catch (StaleObjectException moved) {
+                // the screen changed under us; look again
+            }
         }
         shot("failed");
         throw new AssertionError("couldn't pick the folder");
