@@ -1,0 +1,53 @@
+plugins {
+    id 'com.android.application'
+}
+
+// Set these four to sign with your own key; otherwise the debug key is used.
+def keystore = System.getenv('KEYSTORE_FILE')
+
+android {
+    namespace = 'io.github.sirfreezingzero.simplehttp'
+    compileSdk = 35
+
+    defaultConfig {
+        applicationId = 'io.github.sirfreezingzero.simplehttp'
+        minSdk = 26
+        targetSdk = 35
+        versionCode = 1
+        versionName = '1.0'
+        testInstrumentationRunner = 'androidx.test.runner.AndroidJUnitRunner'
+    }
+    signingConfigs {
+        if (keystore) {
+            own {
+                storeFile = file(keystore)
+                storePassword = System.getenv('KEYSTORE_PASSWORD')
+                keyAlias = System.getenv('KEY_ALIAS')
+                keyPassword = System.getenv('KEY_PASSWORD')
+            }
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled = false
+            signingConfig = keystore ? signingConfigs.own : signingConfigs.debug
+        }
+    }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_11
+        targetCompatibility = JavaVersion.VERSION_11
+    }
+    lint {
+        abortOnError = true
+        textReport = true
+    }
+}
+
+dependencies {
+    // The app itself has no dependencies. These are for tests only.
+    testImplementation 'junit:junit:4.13.2'
+    androidTestImplementation 'junit:junit:4.13.2'
+    androidTestImplementation 'androidx.test:runner:1.6.2'
+    androidTestImplementation 'androidx.test.ext:junit:1.2.1'
+    androidTestImplementation 'androidx.test.uiautomator:uiautomator:2.3.0'
+}
