@@ -30,10 +30,7 @@ public final class MainActivity extends Activity {
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private final AtomicBoolean logQueued = new AtomicBoolean();
-    private final Runnable showLog = () -> {
-        logQueued.set(false);
-        if (at == 2) log.refresh();
-    };
+    private final Runnable showLog = this::showLog;
     private final LinearLayout[] tabs = new LinearLayout[NAMES.length];
     private Prefs prefs;
     private Ui ui;
@@ -99,6 +96,11 @@ public final class MainActivity extends Activity {
         if (at == 0) web.refresh();
         else if (at == 1) share.refresh();
         else log.refresh();
+    }
+
+    private void showLog() {
+        logQueued.set(false);
+        if (at == 2) log.refresh();
     }
 
     @Override protected void onSaveInstanceState(Bundle b) {
