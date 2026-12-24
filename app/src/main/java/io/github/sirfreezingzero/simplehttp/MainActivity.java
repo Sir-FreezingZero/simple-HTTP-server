@@ -71,6 +71,7 @@ public final class MainActivity extends Activity {
         t.addView(icon, new LinearLayout.LayoutParams(ui.dp(20), ui.dp(20)));
         TextView name = ui.text(NAMES[i], 12, R.color.dim);
         name.setPadding(0, ui.dp(2), 0, 0);
+        name.setGravity(Gravity.CENTER);
         t.addView(name);
         t.setBackground(new android.graphics.drawable.RippleDrawable(ColorStateList.valueOf(getColor(R.color.line)), null, null));
         t.setOnClickListener(v -> show(i));
@@ -134,7 +135,7 @@ public final class MainActivity extends Activity {
     }
 
     void pickFolder(int code, Uri near) {
-        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
+        Intent i = Ui.folderPicker();
         if (near != null) {
             i.putExtra(DocumentsContract.EXTRA_INITIAL_URI,
                     DocumentsContract.buildDocumentUriUsingTree(near, DocumentsContract.getTreeDocumentId(near)));

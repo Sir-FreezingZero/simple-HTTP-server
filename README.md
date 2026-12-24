@@ -37,7 +37,7 @@ Uploading, renaming and deleting are off until you turn them on. **Serve as webs
 
 Scripts work too: `curl -k -u :PASSWORD -T photo.jpg https://PHONE:8443/`
 
-Android does not let any app pick the whole storage or the Download folder itself. Pick, or make, a folder inside.
+Since version 11, Android does not let any app pick the whole storage or the Download folder itself. Pick, or make, a folder inside.
 
 ### The browser warning
 

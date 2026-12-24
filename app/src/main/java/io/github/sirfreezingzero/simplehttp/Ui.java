@@ -5,6 +5,7 @@ import android.app.AlertDialog;
 import android.content.ClipData;
 import android.content.ClipDescription;
 import android.content.ClipboardManager;
+import android.content.Intent;
 import android.content.res.ColorStateList;
 import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
@@ -231,6 +232,11 @@ final class Ui {
             d.dismiss();
             done.accept(i);
         }).setNegativeButton("Cancel", null).show();
+    }
+
+    static Intent folderPicker() {
+        // Up to Android 10 the picker hides internal storage unless asked; later versions ignore this.
+        return new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).putExtra("android.content.extra.SHOW_ADVANCED", true);
     }
 
     /** Keeps content clear of the status bar, navigation bar, cutout and keyboard. */

@@ -3,6 +3,7 @@ package io.github.sirfreezingzero.simplehttp;
 import android.app.AlertDialog;
 import android.content.Intent;
 import android.net.Uri;
+import android.os.Build;
 import android.os.SystemClock;
 import android.text.TextUtils;
 import android.view.Gravity;
@@ -18,6 +19,9 @@ import java.util.List;
 final class ShareTab {
     private static final int[] MINUTES = {15, 60, 240, 0};
     private static final String[] TIMES = {"After 15 minutes", "After 1 hour", "After 4 hours", "Never"};
+
+    private static final String NO_FOLDER = Build.VERSION.SDK_INT < 30 ? "None"
+            : "None. Android won't allow all of storage or Download itself, but any folder inside is fine.";
 
     final ScrollView view;
     private final Ui ui;
@@ -140,7 +144,7 @@ final class ShareTab {
             detail.setTextColor(ui.color(bad ? R.color.warn : R.color.dim));
         }
 
-        folder.sub(f == null ? "None. Android won't allow all of storage or Download itself, but any folder inside is fine." : SafStore.label(f));
+        folder.sub(f == null ? NO_FOLDER : SafStore.label(f));
         folder.enable(idle);
         needPassword.show(prefs.on(Prefs.REQUIRE_PASSWORD));
         password.setVisibility(prefs.on(Prefs.REQUIRE_PASSWORD) ? View.VISIBLE : View.GONE);

@@ -85,8 +85,8 @@ public class AppTest {
             boolean inside = device.hasObject(By.text("index.html"));
             UiObject2 next = inside ? device.findObject(words("use this folder")) : device.findObject(By.text("site"));
             if (next == null && !inside) next = device.findObject(By.text("Download"));
+            if (next == null && !inside) next = device.findObject(By.text(Pattern.compile("(sdk_|Android SDK).*")));
             if (next == null && !inside) next = device.findObject(By.desc("Show roots"));
-            if (next == null && !inside) next = device.findObject(By.textStartsWith("sdk_"));
             if (next != null) next.click();
             SystemClock.sleep(1500);
         }
@@ -131,6 +131,7 @@ public class AppTest {
     }
 
     @Test public void everything() throws Exception {
+        shell("settings put global hide_error_dialogs 1"); // a slow emulator's launcher is not our problem
         shell("mkdir -p " + DIR + "/css /sdcard/Download/shots");
         write(DIR + "/index.html", "<!doctype html><meta name=viewport content='width=device-width'><title>static</title><link rel=stylesheet href=/css/s.css><h1>Hello from a folder</h1><p id=p>script did not run</p><script src=app.js></script>");
         write(DIR + "/css/s.css", "body{font-family:sans-serif;background:#dff5ea}");

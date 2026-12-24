@@ -277,7 +277,7 @@ public final class ViewerActivity extends Activity {
     }
 
     private void allowFolder() {
-        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
+        Intent i = Ui.folderPicker();
         Uri file = getIntent().getData();
         if (file != null && DocumentsContract.isDocumentUri(this, file)) i.putExtra(DocumentsContract.EXTRA_INITIAL_URI, file);
         try {
