@@ -62,7 +62,12 @@ public class AppTest {
     }
 
     private UiObject2 see(BySelector s) throws Exception {
-        UiObject2 o = device.wait(Until.findObject(s), 15_000);
+        UiObject2 o = null;
+        for (int i = 0; i < 8 && o == null; i++) {
+            o = device.wait(Until.findObject(s), 3000);
+            UiObject2 hung = device.findObject(By.text("Wait")); // the emulator's launcher, when slow
+            if (o == null && hung != null) hung.click();
+        }
         if (o == null) shot("failed");
         assertNotNull("not on screen: " + s, o);
         return o;
@@ -76,10 +81,12 @@ public class AppTest {
         long end = SystemClock.uptimeMillis() + 60_000;
         while (SystemClock.uptimeMillis() < end) {
             device.waitForIdle();
-            UiObject2 allow = device.findObject(words("allow"));
+            UiObject2 allow = device.findObject(words("allow|allow access to.*"));
             if (allow != null) {
                 allow.click();
-                device.wait(Until.gone(words("allow")), 5000);
+                SystemClock.sleep(1500);
+                UiObject2 sure = device.findObject(words("allow")); // Android 10 and 11+ then ask once more
+                if (sure != null) sure.click();
                 return;
             }
             boolean inside = device.hasObject(By.text("index.html"));

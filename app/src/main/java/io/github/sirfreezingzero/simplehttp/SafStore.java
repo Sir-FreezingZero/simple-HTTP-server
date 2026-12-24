@@ -151,18 +151,31 @@ final class SafStore implements Store {
         return new StatFs(Environment.getDataDirectory().getPath()).getAvailableBytes();
     }
 
-    /** A readable place for a picked folder, such as "Internal storage/Download/site". */
-    static String label(Uri tree) {
+    /** Path inside shared storage, such as "Download/site", or null if the provider doesn't say. */
+    static String path(Uri tree) {
         String id = DocumentsContract.getTreeDocumentId(tree);
-        int colon = id.indexOf(':');
-        if (!STORAGE.equals(tree.getAuthority()) || colon < 0) return id;
-        String vol = id.substring(0, colon);
-        return (vol.equals("primary") ? "Internal storage" : "SD card " + vol) + "/" + id.substring(colon + 1);
+        if (STORAGE.equals(tree.getAuthority())) return id.substring(id.indexOf(':') + 1);
+        String raw = "raw:/storage/emulated/0/"; // Android's Downloads provider
+        return id.startsWith(raw) ? id.substring(raw.length()) : null;
     }
 
-    static String name(Uri tree) {
-        String l = label(tree);
-        while (l.endsWith("/")) l = l.substring(0, l.length() - 1);
+    /** A readable place for a picked folder, such as "Internal storage/Download/site". */
+    static String label(ContentResolver r, Uri tree) {
+        String path = path(tree), id = DocumentsContract.getTreeDocumentId(tree);
+        if (path == null) {
+            try {
+                Entry e = new SafStore(r, tree).one(id);
+                return e == null ? "Unavailable folder" : e.name;
+            } catch (RuntimeException e) {
+                return "Unavailable folder";
+            }
+        }
+        boolean card = STORAGE.equals(tree.getAuthority()) && !id.startsWith("primary:");
+        return (card ? "SD card" : "Internal storage") + (path.isEmpty() ? "" : "/" + path);
+    }
+
+    static String name(ContentResolver r, Uri tree) {
+        String l = label(r, tree);
         return l.substring(l.lastIndexOf('/') + 1);
     }
 }

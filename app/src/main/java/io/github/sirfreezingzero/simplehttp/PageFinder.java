@@ -3,7 +3,6 @@ package io.github.sirfreezingzero.simplehttp;
 import android.content.ContentResolver;
 import android.database.Cursor;
 import android.net.Uri;
-import android.provider.DocumentsContract;
 import android.provider.OpenableColumns;
 
 import io.github.sirfreezingzero.simplehttp.core.Store;
@@ -53,9 +52,8 @@ final class PageFinder {
         // Providers write the path in different ways, sometimes escaped twice.
         String path = "/" + Uri.decode(String.valueOf(file.getPath())).replace(':', '/');
         for (Uri tree : trees) {
-            String id = DocumentsContract.getTreeDocumentId(tree);
-            String folder = "/" + id.substring(id.indexOf(':') + 1) + "/";
-            int at = folder.equals("//") ? -1 : path.lastIndexOf(folder);
+            String inside = SafStore.path(tree), folder = "/" + inside + "/";
+            int at = inside == null || inside.isEmpty() ? -1 : path.lastIndexOf(folder);
             if (at < 0) continue;
             List<String> rest = new ArrayList<>(Arrays.asList(path.substring(at + folder.length()).split("/")));
             if (rest.contains("..") || rest.contains(".") || rest.contains("")) continue;

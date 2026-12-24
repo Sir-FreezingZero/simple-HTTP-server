@@ -170,7 +170,7 @@ public final class ServerService extends Service {
             return;
         }
         p.copyTo(OPTIONS);
-        OPTIONS.title = SafStore.name(folder);
+        OPTIONS.title = SafStore.name(getContentResolver(), folder);
         AUTH.endAll();
         boolean https = p.on(Prefs.HTTPS);
         int port = p.port();

@@ -116,7 +116,7 @@ public final class ViewerActivity extends Activity {
                     Uri tree = Uri.parse(site);
                     if (!allowed.contains(tree)) throw new SecurityException();
                     at = new PageFinder.Place(tree, Collections.emptyList());
-                    name = SafStore.name(tree);
+                    name = SafStore.name(getContentResolver(), tree);
                 } else {
                     if (file == null || !"content".equals(file.getScheme())) throw new IOException();
                     name = PageFinder.name(getContentResolver(), file);

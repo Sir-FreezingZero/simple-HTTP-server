@@ -144,7 +144,7 @@ final class ShareTab {
             detail.setTextColor(ui.color(bad ? R.color.warn : R.color.dim));
         }
 
-        folder.sub(f == null ? NO_FOLDER : SafStore.label(f));
+        folder.sub(f == null ? NO_FOLDER : SafStore.label(act.getContentResolver(), f));
         folder.enable(idle);
         needPassword.show(prefs.on(Prefs.REQUIRE_PASSWORD));
         password.setVisibility(prefs.on(Prefs.REQUIRE_PASSWORD) ? View.VISIBLE : View.GONE);

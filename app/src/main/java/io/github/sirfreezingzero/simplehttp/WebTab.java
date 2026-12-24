@@ -67,8 +67,8 @@ final class WebTab {
                 prefs.removeSite(u);
                 refresh();
             });
-            x.setContentDescription("Remove " + SafStore.name(u));
-            sites.addView(ui.new Row(SafStore.name(u), x).sub(SafStore.label(u)).tap(() ->
+            x.setContentDescription("Remove " + SafStore.name(act.getContentResolver(), u));
+            sites.addView(ui.new Row(SafStore.name(act.getContentResolver(), u), x).sub(SafStore.label(act.getContentResolver(), u)).tap(() ->
                     act.startActivity(new Intent(act, ViewerActivity.class).putExtra(ViewerActivity.SITE, u.toString()))));
         }
         if (all.isEmpty()) {
