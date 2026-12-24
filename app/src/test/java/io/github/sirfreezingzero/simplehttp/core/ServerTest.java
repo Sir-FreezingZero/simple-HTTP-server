@@ -52,6 +52,17 @@ public class ServerTest {
     private DiskStore store;
     private HttpServer server;
     private String host;
+    /** Sent with every request once open() has signed in. */
+    private String session = "";
+    private static final Tls.Vault OPEN_VAULT = new Tls.Vault() {
+        @Override public byte[] seal(byte[] b) {
+            return b.clone();
+        }
+
+        @Override public byte[] open(byte[] b) {
+            return b.clone();
+        }
+    };
 
     @Before public void setUp() throws IOException {
         File outer = tmp.newFolder("outer");
@@ -145,7 +156,7 @@ public class ServerTest {
     }
 
     private Reply req(String method, String target, String headers, String body) throws IOException {
-        return raw(method + " " + target + " HTTP/1.1\r\nHost: " + host + "\r\nConnection: close\r\n" + headers
+        return raw(method + " " + target + " HTTP/1.1\r\nHost: " + host + "\r\nConnection: close\r\n" + (headers.contains("Cookie:") || headers.contains("Authorization:") ? "" : session) + headers
                 + (body == null ? "" : "Content-Length: " + body.getBytes(StandardCharsets.ISO_8859_1).length + "\r\n") + "\r\n" + (body == null ? "" : body));
     }
 
@@ -154,8 +165,8 @@ public class ServerTest {
     }
 
     private void open() throws IOException {
-        opt.requirePassword = false;
         start();
+        session = signIn();
     }
 
     // ---- staying inside the folder
@@ -364,7 +375,7 @@ public class ServerTest {
         opt.upload = true;
         open();
         try (Socket s = new Socket("127.0.0.1", server.port())) {
-            s.getOutputStream().write(("PUT /part.bin HTTP/1.1\r\nHost: " + host + "\r\nContent-Length: 1000\r\n\r\nabc").getBytes(StandardCharsets.US_ASCII));
+            s.getOutputStream().write(("PUT /part.bin HTTP/1.1\r\nHost: " + host + "\r\n" + session + "Content-Length: 1000\r\n\r\nabc").getBytes(StandardCharsets.US_ASCII));
             Thread.sleep(300);
         }
         Thread.sleep(500);
@@ -384,6 +395,118 @@ public class ServerTest {
         assertEquals(204, req("DELETE", "/sub%20dir", "", null).status);
         assertFalse(new File(root, "sub dir").exists());
         assertEquals(403, req("DELETE", "/", "", null).status);
+    }
+
+    @Test public void deceptiveNamesAreRefusedAndShown() throws IOException {
+        write(new File(root, "x\u202egpj.exe"), "x");
+        opt.upload = true;
+        open();
+        assertEquals(400, req("PUT", "/photo%E2%80%AEgpj.exe", "", "x").status);
+        assertEquals(400, req("PUT", "/a%C2%85b", "", "x").status);
+        assertFalse(get("/").text().contains("\u202e"));
+        assertEquals("emoji are fine", 201, req("PUT", "/%F0%9F%91%A9%E2%80%8D%F0%9F%9A%80.txt", "", "x").status);
+    }
+
+    // ---- attacks on sign-in
+
+    @Test public void guessingFromManyAddressesLocksEveryoneOut() throws IOException {
+        int[] alarms = {0};
+        auth.onAttack = () -> alarms[0]++;
+        for (int i = 0; i < Auth.ALL_TRIES; i++) assertFalse(auth.check("10.0.0." + i, "guess" + i, "right"));
+        assertEquals(1, alarms[0]);
+        try {
+            auth.check("10.0.1.1", "right", "right");
+            throw new AssertionError("still open");
+        } catch (HttpError e) {
+            assertEquals(429, e.status);
+        }
+        auth.reset();
+        assertTrue(auth.check("10.0.1.1", "right", "right"));
+    }
+
+    @Test public void stolenSessionFailsElsewhere() {
+        String t = auth.newSession("10.0.0.1");
+        assertTrue(auth.isSession(t, "10.0.0.1"));
+        assertFalse(auth.isSession(t, "10.0.0.2"));
+        assertFalse(auth.isSession(t, null));
+        assertFalse(auth.isSession(auth.newSession(null), "10.0.0.1"));
+    }
+
+    @Test public void strangersLearnNothing() throws IOException {
+        opt.title = "Payroll 2026";
+        start();
+        Reply here = get("/a.txt"), gone = get("/nope");
+        assertFalse(here.text().contains("Payroll"));
+        assertEquals("same answer whether or not a file exists", here.text().replaceAll("[0-9a-f]{48}", ""), gone.text().replaceAll("[0-9a-f]{48}", ""));
+        assertNull(here.header("Server"));
+    }
+
+    @Test public void strangersCannotHoldAConnection() throws Exception {
+        SiteHandler h = new SiteHandler(store, opt, auth, "127.0.0.1", false, null);
+        server = new HttpServer(InetAddress.getByName("127.0.0.1"), 0, null, h, log, "S");
+        server.headTimeout = 1500;
+        server.start();
+        h.bound(server.port());
+        try (Socket s = new Socket("127.0.0.1", server.port())) {
+            s.setSoTimeout(6000);
+            s.getOutputStream().write(("POST /?login HTTP/1.1\r\nHost: 127.0.0.1:" + server.port() + "\r\nContent-Length: 4000\r\n\r\n").getBytes(StandardCharsets.US_ASCII));
+            long t = System.nanoTime();
+            Thread drip = new Thread(() -> {
+                try {
+                    for (int i = 0; i < 40; i++) {
+                        s.getOutputStream().write('a');
+                        Thread.sleep(200);
+                    }
+                } catch (Exception ignored) {
+                }
+            });
+            drip.start();
+            try {
+                assertEquals(-1, s.getInputStream().read());
+            } catch (java.net.SocketTimeoutException e) {
+                throw e;
+            } catch (IOException reset) {
+                // dropped
+            }
+            assertTrue(System.nanoTime() - t < 4_000_000_000L);
+        }
+    }
+
+    // ---- junk
+
+    /** Broken and hostile requests, repeatable. Set -Dfuzz=N for a longer run. */
+    @Test public void junkNeverLeaksOrBreaksTheServer() throws Exception {
+        opt.upload = opt.modify = true;
+        open();
+        java.util.Random rnd = new java.util.Random(Long.getLong("seed", 7));
+        String[] bits = {"..", "%2e", "%2f", "%5c", "/", "\\", "%00", "secret.txt", "a.txt", "?", "&", "=", "zip", "dl", "op=rename", "name=..%2fx", "%",
+                "\r\n", "\n", "\0", "HTTP/1.1", " ", ":", "Range: bytes=", "-", "99999999999999999999", "Content-Length: ", "Transfer-Encoding: chunked",
+                "Host: ", "Cookie: ", "\u00ff", "%c0%af", "%ff", ";", "//", "sub%20dir", "http://", "GET", "PUT", "POST", "DELETE", "\t", "%252e", "X-SHS: 1"};
+        int n = Integer.getInteger("fuzz", 1500);
+        for (int i = 0; i < n; i++) {
+            StringBuilder t = new StringBuilder("/"), h = new StringBuilder();
+            for (int k = rnd.nextInt(7); k > 0; k--) t.append(bits[rnd.nextInt(bits.length)]);
+            for (int k = rnd.nextInt(5); k > 0; k--) h.append(bits[rnd.nextInt(bits.length)]);
+            String m = new String[]{"GET", "GET", "HEAD", "PUT", "POST"}[rnd.nextInt(5)];
+            String text = m + " " + t + " HTTP/1.1\r\nHost: " + host + "\r\nConnection: close\r\n" + session + (h.length() > 0 ? h + "\r\n" : "") + "Content-Length: 0\r\n\r\n";
+            byte[] out = text.getBytes(StandardCharsets.ISO_8859_1);
+            for (int k = rnd.nextInt(3); k > 0; k--) out[rnd.nextInt(out.length)] = (byte) rnd.nextInt(256);
+            try (Socket s = new Socket("127.0.0.1", server.port())) {
+                s.setSoTimeout(20_000);
+                s.getOutputStream().write(out);
+                s.shutdownOutput();
+                String r = new String(all(s.getInputStream()), StandardCharsets.ISO_8859_1);
+                assertFalse(text, r.contains("TOP SECRET"));
+                assertFalse(text, r.startsWith("HTTP/1.1 5") && !r.startsWith("HTTP/1.1 501"));
+            } catch (java.net.SocketTimeoutException e) {
+                throw new AssertionError("hung on " + text);
+            } catch (IOException closed) {
+                // dropping it is fine
+            }
+        }
+        assertEquals("TOP SECRET", new String(Files.readAllBytes(new File(root.getParentFile(), "secret.txt").toPath())));
+        assertEquals("nothing escaped", 2, root.getParentFile().list().length);
+        assertEquals(200, get("/").status);
     }
 
     // ---- protocol
@@ -408,7 +531,7 @@ public class ServerTest {
         open();
         try (Socket s = new Socket("127.0.0.1", server.port())) {
             s.setSoTimeout(5000);
-            String h = " HTTP/1.1\r\nHost: " + host + "\r\n";
+            String h = " HTTP/1.1\r\nHost: " + host + "\r\n" + session;
             s.getOutputStream().write(("GET /a.txt" + h + "\r\nPUT /c.txt" + h + "Expect: 100-continue\r\nContent-Length: 3\r\n\r\nabc"
                     + "GET /c.txt" + h + "Connection: close\r\n\r\n").getBytes(StandardCharsets.US_ASCII));
             String t = new String(all(s.getInputStream()), StandardCharsets.US_ASCII);
@@ -417,7 +540,6 @@ public class ServerTest {
     }
 
     @Test public void slowClientsAreDropped() throws Exception {
-        opt.requirePassword = false;
         SiteHandler h = new SiteHandler(store, opt, auth, "127.0.0.1", false, null);
         server = new HttpServer(InetAddress.getByName("127.0.0.1"), 0, null, h, log, "S");
         server.headTimeout = 1000;
@@ -452,7 +574,7 @@ public class ServerTest {
         List<Socket> held = new ArrayList<>();
         for (int i = 0; i < 40; i++) held.add(new Socket("127.0.0.1", server.port()));
         Thread.sleep(300);
-        assertTrue("" + server.connections(), server.connections() <= 24);
+        assertTrue("" + server.connections(), server.connections() <= 16);
         for (Socket s : held) s.close();
         Thread.sleep(300);
         assertEquals(200, get("/a.txt").status);
@@ -473,6 +595,7 @@ public class ServerTest {
         String c = r.header("Set-Cookie");
         c = "Cookie: " + c.substring(0, c.indexOf(';')) + "\r\n";
         assertEquals("default-src 'self'", req("GET", "/page.html", c, null).header("Content-Security-Policy"));
+        assertEquals("workers need it too", "default-src 'self'", req("GET", "/a.txt", c, null).header("Content-Security-Policy"));
         assertEquals("used twice", 403, get("/page.html?shs-open=" + link).status);
         assertEquals("never writable", 403, req("PUT", "/x", c, "x").status);
         for (AccessLog.Line l : log.snapshot()) assertFalse(l.text.contains(link));
@@ -504,19 +627,19 @@ public class ServerTest {
 
     @Test public void tlsWorksAndCertificateIsKept() throws Exception {
         File f = new File(tmp.getRoot(), "id.p12");
-        Tls t = Tls.load(f);
-        assertEquals(t.fingerprint, Tls.load(f).fingerprint);
+        Tls t = Tls.load(f, OPEN_VAULT);
+        assertEquals(t.fingerprint, Tls.load(f, OPEN_VAULT).fingerprint);
         write(f, "junk");
-        assertNotEquals(t.fingerprint, Tls.load(f).fingerprint);
-        t = Tls.load(f);
+        assertNotEquals(t.fingerprint, Tls.load(f, OPEN_VAULT).fingerprint);
+        t = Tls.load(f, OPEN_VAULT);
         start(t.context);
-        for (String p : new String[]{"TLSv1.2", "TLSv1.3"}) {
+        for (String p : new String[]{"TLSv1.3"}) {
             Pin pin = new Pin();
             try (SSLSocket s = tls(pin, p)) {
                 s.getOutputStream().write(("POST /?login HTTP/1.1\r\nHost: " + host + "\r\nConnection: close\r\nContent-Length: 22\r\n\r\npassword=correct+horse").getBytes(StandardCharsets.US_ASCII));
                 Reply r = parse(all(s.getInputStream()));
                 assertEquals(303, r.status);
-                assertTrue(r.header("Set-Cookie").endsWith("; Secure"));
+                assertTrue(r.header("Set-Cookie").startsWith("__Host-") && r.header("Set-Cookie").endsWith("; Secure"));
                 assertEquals(p, s.getSession().getProtocol());
             }
             assertNotNull(pin.seen);
@@ -527,6 +650,12 @@ public class ServerTest {
             }
             assertEquals(t.fingerprint, b.toString());
         }
+        try (SSLSocket s = tls(new Pin(), "TLSv1.2")) {
+            s.startHandshake();
+            throw new AssertionError("TLS 1.2 accepted");
+        } catch (SSLException refused) {
+            // good
+        }
         // plain HTTP to the TLS port gets nothing
         try (Socket s = new Socket("127.0.0.1", server.port())) {
             s.getOutputStream().write("GET / HTTP/1.1\r\n\r\n".getBytes(StandardCharsets.US_ASCII));
@@ -534,7 +663,7 @@ public class ServerTest {
         } catch (IOException reset) {
             // fine
         }
-        assertArrayEquals(new String[]{"TLSv1.2", "TLSv1.3"}, Tls.protocols(new String[]{"SSLv3", "TLSv1", "TLSv1.1", "TLSv1.2", "TLSv1.3"}));
+        assertArrayEquals(new String[]{"TLSv1.3"}, Tls.protocols(new String[]{"SSLv3", "TLSv1", "TLSv1.1", "TLSv1.2", "TLSv1.3"}));
     }
 
     @Test public void closeStopsEverything() throws Exception {

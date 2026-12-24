@@ -18,11 +18,12 @@ public final class Request {
     final boolean http11;
     private final InputStream body;
     private final Runnable beforeRead;
+    private final Runnable onTrusted;
     boolean bodyTouched;
     long bodyLeft;
 
     Request(String method, String client, List<String> path, boolean slash, Map<String, String> query,
-            Map<String, String> headers, long length, boolean secure, boolean http11, InputStream in, Runnable beforeRead) {
+            Map<String, String> headers, long length, boolean secure, boolean http11, InputStream in, Runnable beforeRead, Runnable onTrusted) {
         this.method = method;
         this.client = client;
         this.path = path;
@@ -35,6 +36,12 @@ public final class Request {
         this.body = in;
         this.bodyLeft = Math.max(0, length);
         this.beforeRead = beforeRead;
+        this.onTrusted = onTrusted;
+    }
+
+    /** Call once the client has signed in. Until then the whole exchange has one short, fixed deadline. */
+    void trust() {
+        onTrusted.run();
     }
 
     public String header(String lowerName) {

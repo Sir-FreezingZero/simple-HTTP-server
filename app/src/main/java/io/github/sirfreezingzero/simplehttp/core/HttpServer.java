@@ -37,7 +37,7 @@ public final class HttpServer implements Closeable {
         void handle(Request q, Response r) throws IOException;
     }
 
-    private static final int MAX_CONNECTIONS = 64, MAX_PER_CLIENT = 24, MAX_HEAD = 16 * 1024;
+    private static final int MAX_CONNECTIONS = 64, MAX_PER_CLIENT = 16, MAX_HEAD = 16 * 1024;
 
     private final InetAddress address;
     private final int port;
@@ -50,7 +50,7 @@ public final class HttpServer implements Closeable {
     private ServerSocket server;
     private volatile boolean closed;
 
-    /** Milliseconds allowed for a handshake plus headers, and between body bytes. */
+    /** Milliseconds allowed for a handshake plus headers plus sign-in, and between bytes once signed in. */
     long headTimeout = 15_000, stallTimeout = 60_000;
 
     /** @param tls null for plain HTTP */
@@ -111,6 +111,10 @@ public final class HttpServer implements Closeable {
                 }
                 continue;
             }
+            if (s.getInetAddress() == null) { // already gone
+                quiet(s);
+                continue;
+            }
             Conn c = new Conn(s);
             int same = 0;
             for (Conn o : conns) if (o.client.equals(c.client)) same++;
@@ -125,7 +129,7 @@ public final class HttpServer implements Closeable {
             }
             try {
                 pool.execute(c);
-            } catch (RejectedExecutionException e) {
+            } catch (RejectedExecutionException | OutOfMemoryError e) { // the latter is what a failed thread start throws
                 c.kill();
             }
         }
@@ -155,7 +159,7 @@ public final class HttpServer implements Closeable {
         final Socket raw;
         final String client;
         volatile long deadline;
-        private boolean inBody;
+        private boolean trusted;
 
         Conn(Socket raw) {
             this.raw = raw;
@@ -186,7 +190,7 @@ public final class HttpServer implements Closeable {
                 InputStream in = new BufferedInputStream(new FilterInputStream(s.getInputStream()) {
                     @Override public int read(byte[] b, int off, int len) throws IOException {
                         int n = super.read(b, off, len);
-                        if (inBody) limit(stallTimeout);
+                        if (trusted) limit(stallTimeout);
                         return n;
                     }
                 }, 16 * 1024);
@@ -196,14 +200,14 @@ public final class HttpServer implements Closeable {
                         while (len > 0) {
                             int n = Math.min(len, 16 * 1024);
                             this.out.write(b, off, n);
-                            limit(stallTimeout);
+                            if (trusted) limit(stallTimeout);
                             off += n;
                             len -= n;
                         }
                     }
                 }, 16 * 1024);
                 while (!closed && serve(in, out)) {
-                    inBody = false;
+                    trusted = false;
                     limit(headTimeout);
                 }
                 out.flush();
@@ -226,10 +230,8 @@ public final class HttpServer implements Closeable {
             } catch (HttpError e) {
                 bad = e;
                 q = new Request("GET", client, Collections.emptyList(), true, Collections.emptyMap(),
-                        Collections.singletonMap("connection", "close"), -1, tls != null, true, in, () -> {});
+                        Collections.singletonMap("connection", "close"), -1, tls != null, true, in, () -> {}, () -> {});
             }
-            inBody = true;
-            limit(stallTimeout);
             Response r = new Response(out, q);
             try {
                 if (bad != null) throw bad;
@@ -245,7 +247,7 @@ public final class HttpServer implements Closeable {
             if (q.bodyLeft > 0 && q.bodyLeft <= 1 << 20 && bad == null) {
                 byte[] sink = new byte[8192];
                 limit(5_000);
-                inBody = false;
+                trusted = false;
                 while (q.readBody(sink) > 0) { }
             }
             return !r.close;
@@ -314,6 +316,9 @@ public final class HttpServer implements Closeable {
                 } catch (IOException ignored) {
                     // the read that follows reports it
                 }
+            }, () -> {
+                trusted = true;
+                limit(stallTimeout);
             });
         }
 

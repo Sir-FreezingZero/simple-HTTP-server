@@ -41,16 +41,25 @@ final class LogTab {
         @Override public View getView(int i, View old, ViewGroup parent) {
             LinearLayout l = (LinearLayout) old;
             if (l == null) {
-                l = ui.column();
-                l.setPadding(ui.dp(14), ui.dp(5), ui.dp(14), ui.dp(5));
-                l.addView(ui.mono("", 13, R.color.text));
-                l.addView(ui.mono("", 11, R.color.dim));
+                l = new LinearLayout(ui.c);
+                l.setPadding(ui.dp(16), ui.dp(5), ui.dp(16), ui.dp(6));
+                l.addView(ui.head("", 16, R.color.text), new LinearLayout.LayoutParams(ui.dp(42), Ui.WRAP));
+                LinearLayout words = ui.column();
+                words.addView(ui.text("", 14, R.color.text));
+                words.addView(ui.text("", 12, R.color.dim));
+                l.addView(words, Ui.grow());
+                TextView time = ui.text("", 12, R.color.dim);
+                time.setPadding(ui.dp(10), ui.dp(2), 0, 0);
+                l.addView(time);
             }
             AccessLog.Line e = lines.get(i);
-            TextView a = (TextView) l.getChildAt(0), b = (TextView) l.getChildAt(1);
-            a.setText(e.status + " " + e.text);
-            a.setTextColor(ui.color(e.status >= 400 ? R.color.warn : R.color.text));
-            b.setText(row(e));
+            TextView code = (TextView) l.getChildAt(0);
+            code.setText(String.valueOf(e.status));
+            code.setTextColor(ui.color(e.status >= 400 ? R.color.warn : R.color.text));
+            LinearLayout words = (LinearLayout) l.getChildAt(1);
+            ((TextView) words.getChildAt(0)).setText(e.text);
+            ((TextView) words.getChildAt(1)).setText(from(e));
+            ((TextView) l.getChildAt(2)).setText(clock.format(new Date(e.time)));
             return l;
         }
     };
@@ -60,12 +69,10 @@ final class LogTab {
         view = ui.column();
         count = ui.text("", 14, R.color.dim);
         LinearLayout top = ui.line();
-        top.setPadding(ui.dp(14), ui.dp(6), ui.dp(14), ui.dp(6));
+        top.setPadding(ui.dp(16), 0, ui.dp(4), 0);
         top.addView(count, Ui.grow());
-        top.addView(ui.button("Copy", false, this::copy));
-        View gap = new View(act);
-        top.addView(gap, new LinearLayout.LayoutParams(ui.dp(8), 1));
-        top.addView(ui.button("Clear", false, ServerService.LOG::clear));
+        top.addView(ui.new Link("Copy", this::copy));
+        top.addView(ui.new Link("Clear", ServerService.LOG::clear));
         view.addView(top);
         view.addView(ui.rule());
 
@@ -85,8 +92,8 @@ final class LogTab {
         refresh();
     }
 
-    private String row(AccessLog.Line e) {
-        return clock.format(new Date(e.time)) + "  " + e.source + "  " + e.client + "  " + Names.size(e.bytes);
+    private static String from(AccessLog.Line e) {
+        return (e.source.equals("page") ? "This phone" : e.client) + ", " + Names.size(e.bytes);
     }
 
     void refresh() {
@@ -97,7 +104,7 @@ final class LogTab {
 
     private void copy() {
         StringBuilder b = new StringBuilder();
-        for (AccessLog.Line e : lines) b.append(row(e)).append("  ").append(e.status).append("  ").append(e.text).append('\n');
+        for (AccessLog.Line e : lines) b.append(clock.format(new Date(e.time))).append("  ").append(from(e)).append("  ").append(e.status).append("  ").append(e.text).append('\n');
         ui.copy(b.toString(), false);
     }
 }

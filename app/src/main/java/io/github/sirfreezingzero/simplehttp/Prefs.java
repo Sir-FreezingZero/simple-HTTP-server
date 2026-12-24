@@ -6,19 +6,26 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.net.Uri;
 import android.text.TextUtils;
+import android.util.Base64;
 
 import io.github.sirfreezingzero.simplehttp.core.Auth;
 import io.github.sirfreezingzero.simplehttp.core.Options;
 
+import java.math.BigInteger;
+import java.nio.charset.StandardCharsets;
+import java.security.GeneralSecurityException;
+import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.List;
 
 /** All settings. Kept in private app storage and left out of backups. */
 final class Prefs {
-    static final String REQUIRE_PASSWORD = "requirePassword", HTTPS = "https", UPLOAD = "upload", MODIFY = "modify",
+    static final String UPLOAD = "upload", MODIFY = "modify",
             WEBSITE = "website", HIDDEN = "hidden", SCRIPTS = "scripts", INTERNET = "internet",
             PORT = "port", AUTO_OFF = "autoOff", INTERFACE = "interface";
     private static final int R = Intent.FLAG_GRANT_READ_URI_PERMISSION, W = Intent.FLAG_GRANT_WRITE_URI_PERMISSION;
+
+    private static String password;
 
     private final SharedPreferences p;
     private final ContentResolver resolver;
@@ -29,8 +36,7 @@ final class Prefs {
     }
 
     boolean on(String key) {
-        boolean byDefault = key.equals(REQUIRE_PASSWORD) || key.equals(HTTPS) || key.equals(SCRIPTS) || key.equals(INTERNET);
-        return p.getBoolean(key, byDefault);
+        return p.getBoolean(key, key.equals(SCRIPTS)); // everything else starts off
     }
 
     void set(String key, boolean v) {
@@ -60,17 +66,48 @@ final class Prefs {
     }
 
     String password() {
-        String s = p.getString("password", "");
-        if (s.isEmpty()) setPassword(s = Auth.newPassword());
-        return s;
+        if (password != null) return password;
+        try {
+            String sealed = p.getString("sealedPassword", "");
+            if (!sealed.isEmpty()) return password = new String(Vault.INSTANCE.open(Base64.decode(sealed, Base64.NO_WRAP)), StandardCharsets.UTF_8);
+        } catch (GeneralSecurityException | RuntimeException e) {
+            // the key was lost, for example after a reset of the lock screen: make a new password
+        }
+        return setPassword(Auth.newPassword()) ? password : "";
     }
 
-    void setPassword(String s) {
-        p.edit().putString("password", s).apply();
+    /** Stores it encrypted. Returns false, and stores nothing, if the phone can't encrypt. */
+    boolean setPassword(String s) {
+        try {
+            String sealed = Base64.encodeToString(Vault.INSTANCE.seal(s.getBytes(StandardCharsets.UTF_8)), Base64.NO_WRAP);
+            p.edit().putString("sealedPassword", sealed).remove("password").apply(); // version 1.0 kept it unencrypted
+            password = s;
+            return true;
+        } catch (GeneralSecurityException | RuntimeException e) {
+            return false;
+        }
+    }
+
+    /**
+     * A private host name for one site, such as "3f9c….localhost". It keeps the site's saved data and
+     * cookies apart from every other page and from other apps' servers on this phone.
+     */
+    synchronized String siteHost(String site) {
+        String key = "host:" + site, name = p.getString(key, "");
+        if (name.isEmpty()) p.edit().putString(key, name = new BigInteger(80, new SecureRandom()).setBit(79).toString(16)).apply();
+        return name + ".localhost";
+    }
+
+    /** 0 to follow the phone, 1 light, 2 dark. */
+    int theme() {
+        return p.getInt("theme", 0);
+    }
+
+    void setTheme(int v) {
+        p.edit().putInt("theme", v).apply();
     }
 
     void copyTo(Options o) {
-        o.requirePassword = on(REQUIRE_PASSWORD);
         o.password = password();
         o.upload = on(UPLOAD);
         o.modify = on(MODIFY);

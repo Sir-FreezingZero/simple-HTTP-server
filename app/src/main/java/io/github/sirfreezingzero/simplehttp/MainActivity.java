@@ -38,7 +38,12 @@ public final class MainActivity extends Activity {
     private ShareTab share;
     private LogTab log;
     private View[] pages;
+    private TextView title;
     private int at;
+
+    @Override protected void attachBaseContext(android.content.Context base) {
+        super.attachBaseContext(Ui.themed(base));
+    }
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
@@ -51,26 +56,50 @@ public final class MainActivity extends Activity {
 
         LinearLayout root = ui.column();
         root.setBackgroundColor(getColor(R.color.bg));
+        LinearLayout header = ui.line();
+        header.setPadding(ui.dp(16), 0, 0, 0);
+        title = ui.head("", 22, R.color.text);
+        title.setAccessibilityHeading(true);
+        header.addView(title, Ui.grow());
+        ImageView theme = new ImageView(this);
+        theme.setImageResource(R.drawable.ic_theme);
+        theme.setImageTintList(ColorStateList.valueOf(getColor(R.color.text)));
+        theme.setScaleType(ImageView.ScaleType.CENTER);
+        theme.setContentDescription("Theme");
+        theme.setBackground(new android.graphics.drawable.RippleDrawable(ColorStateList.valueOf(0x40808080), null, null));
+        theme.setOnClickListener(v -> ui.choose("Theme", new String[]{"Same as phone", "Light", "Dark"}, prefs.theme(), i -> {
+            prefs.setTheme(i);
+            recreate();
+        }));
+        header.addView(theme, new LinearLayout.LayoutParams(ui.dp(52), ui.dp(48)));
+        root.addView(header);
+        root.addView(ui.rule());
         FrameLayout body = new FrameLayout(this);
         for (View p : pages) body.addView(p, new FrameLayout.LayoutParams(Ui.FILL, Ui.FILL));
         root.addView(body, new LinearLayout.LayoutParams(Ui.FILL, 0, 1));
         root.addView(ui.rule());
         LinearLayout bar = new LinearLayout(this);
-        for (int i = 0; i < NAMES.length; i++) bar.addView(tabs[i] = tab(i), new LinearLayout.LayoutParams(0, ui.dp(52), 1));
+        for (int i = 0; i < NAMES.length; i++) bar.addView(tabs[i] = tab(i), new LinearLayout.LayoutParams(0, ui.dp(50), 1));
         root.addView(bar);
         Ui.fit(root);
+        Ui.guard(this, root);
+        if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(false);
         setContentView(root);
         show(b == null ? prefs.lastTab() : b.getInt("tab"));
     }
 
     private LinearLayout tab(int i) {
         LinearLayout t = ui.column();
-        t.setGravity(Gravity.CENTER);
+        t.setGravity(Gravity.CENTER_HORIZONTAL);
+        View mark = new View(this);
+        t.addView(mark, new LinearLayout.LayoutParams(Ui.FILL, ui.dp(3)));
         ImageView icon = new ImageView(this);
         icon.setImageResource(ICONS[i]);
-        t.addView(icon, new LinearLayout.LayoutParams(ui.dp(20), ui.dp(20)));
+        LinearLayout.LayoutParams place = new LinearLayout.LayoutParams(ui.dp(20), ui.dp(20));
+        place.topMargin = ui.dp(5);
+        t.addView(icon, place);
         TextView name = ui.text(NAMES[i], 12, R.color.dim);
-        name.setPadding(0, ui.dp(2), 0, 0);
+        name.setPadding(0, ui.dp(1), 0, 0);
         name.setGravity(Gravity.CENTER);
         t.addView(name);
         t.setBackground(new android.graphics.drawable.RippleDrawable(ColorStateList.valueOf(getColor(R.color.line)), null, null));
@@ -81,11 +110,13 @@ public final class MainActivity extends Activity {
     private void show(int i) {
         at = i;
         prefs.setLastTab(i);
+        title.setText(NAMES[i]);
         for (int k = 0; k < tabs.length; k++) {
             pages[k].setVisibility(k == i ? View.VISIBLE : View.GONE);
-            int c = getColor(k == i ? R.color.accent : R.color.dim);
-            ((ImageView) tabs[k].getChildAt(0)).setImageTintList(ColorStateList.valueOf(c));
-            TextView t = (TextView) tabs[k].getChildAt(1);
+            int c = getColor(k == i ? R.color.text : R.color.dim);
+            tabs[k].getChildAt(0).setBackgroundColor(k == i ? c : 0);
+            ((ImageView) tabs[k].getChildAt(1)).setImageTintList(ColorStateList.valueOf(c));
+            TextView t = (TextView) tabs[k].getChildAt(2);
             t.setTextColor(c);
             t.setTypeface(Typeface.create(k == i ? "sans-serif-medium" : "sans-serif", Typeface.NORMAL));
             tabs[k].setSelected(k == i);

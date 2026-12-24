@@ -4,6 +4,7 @@ import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
+import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
@@ -12,6 +13,8 @@ import android.text.TextUtils;
 import android.view.View;
 import android.webkit.ConsoleMessage;
 import android.webkit.RenderProcessGoneDetail;
+import android.webkit.ServiceWorkerClient;
+import android.webkit.ServiceWorkerController;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
@@ -40,15 +43,19 @@ public final class ViewerActivity extends Activity {
     private Ui ui;
     private Prefs prefs;
     private LinearLayout root;
-    private TextView title, console;
+    private TextView title, console, hintText, hintButton;
     private LinearLayout hint;
     private ProgressBar progress;
     private WebView page;
     private WebSession session;
-    private boolean internet, wholeFolder;
+    private boolean internet, wholeFolder, allowOnce;
     private int errors, load;
     private final ArrayDeque<String> messages = new ArrayDeque<>();
     private ValueCallback<Uri[]> files;
+
+    @Override protected void attachBaseContext(Context base) {
+        super.attachBaseContext(Ui.themed(base));
+    }
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
@@ -57,11 +64,11 @@ public final class ViewerActivity extends Activity {
         root = ui.column();
         root.setBackgroundColor(getColor(R.color.bg));
 
-        title = ui.text("", 14, R.color.text);
+        title = ui.head("", 17, R.color.text);
         title.setSingleLine();
         title.setEllipsize(TextUtils.TruncateAt.END);
         LinearLayout bar = ui.line();
-        bar.setPadding(ui.dp(12), 0, ui.dp(4), 0);
+        bar.setPadding(ui.dp(16), 0, ui.dp(4), 0);
         bar.addView(title, Ui.grow());
         bar.addView(console = flat("Console", this::showConsole));
         bar.addView(flat("Reload", () -> {
@@ -75,24 +82,51 @@ public final class ViewerActivity extends Activity {
         root.addView(progress, new LinearLayout.LayoutParams(Ui.FILL, ui.dp(3)));
 
         hint = ui.line();
-        hint.setPadding(ui.dp(12), ui.dp(4), ui.dp(12), ui.dp(4));
+        hint.setPadding(ui.dp(16), ui.dp(6), ui.dp(16), ui.dp(6));
         hint.setBackgroundColor(getColor(R.color.surface));
-        hint.addView(ui.text("This page uses other files from its folder.", 13, R.color.text), Ui.grow());
-        hint.addView(ui.button("Allow folder", true, this::allowFolder));
+        hint.addView(hintText = ui.text("", 13, R.color.text), Ui.grow());
+        hint.addView(hintButton = ui.button("", true, () -> { }));
         hint.setVisibility(View.GONE);
         root.addView(hint);
         Ui.fit(root);
+        Ui.guard(this, root);
+        keepWorkersHome();
         setContentView(root);
         open();
     }
 
     private TextView flat(String s, Runnable r) {
-        TextView t = ui.button(s, false, r);
+        TextView t = ui.new Link(s, r);
         t.setTextSize(13);
         t.setPadding(ui.dp(8), 0, ui.dp(8), 0);
-        t.setMinHeight(ui.dp(44));
-        t.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(getColor(R.color.line)), null, null));
         return t;
+    }
+
+    private void hint(String text, String action, Runnable r) {
+        hintText.setText(text);
+        hintButton.setText(action);
+        hintButton.setOnClickListener(v -> r.run());
+        hint.setVisibility(View.VISIBLE);
+    }
+
+    /** Service workers bypass the page's own checks, so they never reach past this phone's pages. */
+    private static void keepWorkersHome() {
+        ServiceWorkerController.getInstance().setServiceWorkerClient(new ServiceWorkerClient() {
+            @Override public WebResourceResponse shouldInterceptRequest(WebResourceRequest q) {
+                String host = String.valueOf(q.getUrl().getHost());
+                return host.endsWith(".localhost") ? null : blocked();
+            }
+        });
+    }
+
+    private static WebResourceResponse blocked() {
+        return new WebResourceResponse("text/plain", "utf-8", 403, "Blocked", Collections.emptyMap(), new ByteArrayInputStream(new byte[0]));
+    }
+
+    /** Other servers on this phone belong to other apps; pages have no business there. */
+    private static boolean isThisPhone(Uri u) {
+        String h = String.valueOf(u.getHost()).toLowerCase(java.util.Locale.ROOT);
+        return h.equals("localhost") || h.endsWith(".localhost") || h.matches("127\\..*|0\\.0\\.0\\.0|\\[?(::1|::|::ffff:.*)\\]?");
     }
 
     /** Works out what to serve and shows it. File access stays off the main thread. */
@@ -100,7 +134,7 @@ public final class ViewerActivity extends Activity {
         int mine = ++load;
         close();
         clearConsole();
-        internet = prefs.on(Prefs.INTERNET);
+        internet = allowOnce || prefs.on(Prefs.INTERNET);
         hint.setVisibility(View.GONE);
         progress.setVisibility(View.VISIBLE);
         String site = getIntent().getStringExtra(SITE);
@@ -127,9 +161,10 @@ public final class ViewerActivity extends Activity {
                 folder = at != null;
                 Store store = folder ? new SafStore(getContentResolver(), at.tree) : new OneFileStore(getContentResolver(), file, name);
                 boolean alone = !folder;
-                made = new WebSession(store, folder ? at.tree.toString() : file.toString(),
+                made = new WebSession(store, name, prefs.siteHost(folder ? at.tree.toString() : file.toString()),
                         folder ? at.path : Collections.singletonList(name), internet, missing -> {
-                    if (alone && !missing.contains("favicon.ico")) runOnUiThread(() -> hint.setVisibility(View.VISIBLE));
+                    if (alone && !missing.contains("favicon.ico")) runOnUiThread(() ->
+                            hint("This page uses other files from its folder.", "Allow folder", this::allowFolder));
                 });
             } catch (IOException | RuntimeException e) {
                 error = "This page can't be opened any more. Open it again from your file manager.";
@@ -191,6 +226,7 @@ public final class ViewerActivity extends Activity {
             Uri u = q.getUrl();
             String scheme = String.valueOf(u.getScheme());
             if (isOwn(u) || scheme.equals("blob") || scheme.equals("about")) return false;
+            if (isThisPhone(u)) return true;
             boolean link = scheme.equals("https") || scheme.equals("http");
             if (!q.isForMainFrame()) return !(internet && link);
             // Leaving the site opens the real browser, and only when the user tapped something.
@@ -200,8 +236,8 @@ public final class ViewerActivity extends Activity {
 
         @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest q) {
             String scheme = String.valueOf(q.getUrl().getScheme());
-            if (internet || isOwn(q.getUrl()) || scheme.equals("data") || scheme.equals("blob")) return null;
-            return new WebResourceResponse("text/plain", "utf-8", 403, "Blocked", Collections.emptyMap(), new ByteArrayInputStream(new byte[0]));
+            if (isOwn(q.getUrl()) || scheme.equals("data") || scheme.equals("blob")) return null;
+            return internet && !isThisPhone(q.getUrl()) ? null : blocked();
         }
 
         @Override public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail d) {
@@ -222,7 +258,7 @@ public final class ViewerActivity extends Activity {
         }
 
         @Override public void onReceivedTitle(WebView v, String s) {
-            if (!TextUtils.isEmpty(s) && !s.startsWith("127.0.0.1")) title.setText(s);
+            if (!TextUtils.isEmpty(s) && !s.contains(".localhost")) title.setText(s);
         }
 
         @Override public boolean onConsoleMessage(ConsoleMessage m) {
@@ -231,6 +267,12 @@ public final class ViewerActivity extends Activity {
             from = from.substring(from.lastIndexOf('/') + 1);
             messages.add((bad ? "✕ " : "") + m.message() + "  " + from + ":" + m.lineNumber());
             if (messages.size() > 200) messages.poll();
+            if (!internet && bad && m.message().contains("Content Security Policy") && hint.getVisibility() == View.GONE) {
+                hint("This page wants to use the internet.", "Allow once", () -> {
+                    allowOnce = true;
+                    open();
+                });
+            }
             if (bad) console.setText("Console " + ++errors);
             if (bad) console.setTextColor(getColor(R.color.warn));
             return true;
@@ -290,9 +332,16 @@ public final class ViewerActivity extends Activity {
         }
     }
 
+    /** A rogue picker could answer with a path to this app's own files. */
+    private static Uri[] onlyContent(Uri[] picked) {
+        if (picked == null) return null;
+        for (Uri u : picked) if (!"content".equals(u.getScheme())) return null;
+        return picked;
+    }
+
     @Override protected void onActivityResult(int code, int result, Intent data) {
         if (code == PICK_FILES && files != null) {
-            files.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(result, data));
+            files.onReceiveValue(onlyContent(WebChromeClient.FileChooserParams.parseResult(result, data)));
             files = null;
         } else if (code == PICK_FOLDER && result == RESULT_OK && data != null && data.getData() != null) {
             try {
@@ -311,6 +360,7 @@ public final class ViewerActivity extends Activity {
     @Override protected void onNewIntent(Intent i) {
         super.onNewIntent(i);
         setIntent(i);
+        allowOnce = false;
         open();
     }
 

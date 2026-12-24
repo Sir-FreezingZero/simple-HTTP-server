@@ -106,7 +106,12 @@ public class AppTest {
         throw new AssertionError("couldn't pick the folder");
     }
 
-    private HttpsURLConnection ask(String method, String path, String password) throws Exception {
+    private static String read(java.io.File f) throws Exception {
+        return new String(java.nio.file.Files.readAllBytes(f.toPath()), java.nio.charset.StandardCharsets.ISO_8859_1);
+    }
+
+    /** Trusts exactly the certificate whose fingerprint the app shows. */
+    private static SSLContext trusting() throws Exception {
         SSLContext c = SSLContext.getInstance("TLS");
         c.init(null, new TrustManager[]{new X509TrustManager() {
             @Override public void checkClientTrusted(X509Certificate[] x, String a) {}
@@ -125,8 +130,12 @@ public class AppTest {
                 return new X509Certificate[0];
             }
         }}, null);
+        return c;
+    }
+
+    private HttpsURLConnection ask(String method, String path, String password) throws Exception {
         HttpsURLConnection h = (HttpsURLConnection) new URL(ServerService.url + path).openConnection();
-        h.setSSLSocketFactory(c.getSocketFactory());
+        h.setSSLSocketFactory(trusting().getSocketFactory());
         h.setHostnameVerifier((n, s) -> true);
         h.setRequestMethod(method);
         if (password != null) h.setRequestProperty("Authorization", "Basic " + Base64.getEncoder().encodeToString((":" + password).getBytes()));
@@ -180,6 +189,18 @@ public class AppTest {
         assertEquals(206, part.getResponseCode());
         assertEquals("font-family", body(part));
         assertEquals(403, put("/new.txt", pw, "hi"));
+
+        // Old TLS is refused, and nothing secret is stored readable.
+        try (javax.net.ssl.SSLSocket old = (javax.net.ssl.SSLSocket) trusting().getSocketFactory().createSocket(Uri.parse(ServerService.url).getHost(), Uri.parse(ServerService.url).getPort())) {
+            old.setEnabledProtocols(new String[]{"TLSv1.2"});
+            old.startHandshake();
+            throw new AssertionError("TLS 1.2 accepted");
+        } catch (javax.net.ssl.SSLException refused) {
+            // good
+        }
+        assertFalse(read(new java.io.File(app.getDataDir(), "shared_prefs/settings.xml")).contains(pw));
+        String key = read(new java.io.File(app.getFilesDir(), "identity.bin"));
+        assertTrue(key.length() > 200 && !key.contains("Simple HTTP Server"));
 
         see(By.text("Add files")).click();
         SystemClock.sleep(500);
@@ -236,15 +257,48 @@ public class AppTest {
 
         // --- the same page in another browser: stays up on its own, but only for the one-time link
         see(By.text("Browser")).click();
-        for (int i = 0; i < 20 && ServerService.keptOrigin() == null; i++) SystemClock.sleep(250);
-        String origin = ServerService.keptOrigin();
-        assertNotNull(origin);
+        for (int i = 0; i < 20 && ServerService.kept() == null; i++) SystemClock.sleep(250);
+        Uri kept = Uri.parse(ServerService.kept().origin());
         SystemClock.sleep(3000);
-        app.startActivity(new Intent(app, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK));
+        home();
         see(By.text("Open in your browser"));
-        assertEquals(403, ((java.net.HttpURLConnection) new URL(origin + "/index.html").openConnection()).getResponseCode());
+        shot("a-web-live");
+        for (String at : new String[]{"127.0.0.1", "::1"}) {
+            assertEquals("403", status(at, kept.getPort(), kept.getAuthority()));
+            assertEquals("421", status(at, kept.getPort(), "127.0.0.1:" + kept.getPort()));
+        }
         see(By.text("Stop")).click();
         assertTrue(device.wait(Until.gone(By.text("Open in your browser")), 5000));
+
+        // --- a page can't reach the internet unasked
+        write(DIR + "/net.html", "<title>net</title><h1>Needs the internet</h1><script src=https://example.com/x.js></script>");
+        page(tree, "net.html");
+        see(By.text("Allow once"));
+        shot("b-page-offline");
+        see(By.text("Close")).click();
+
+        // --- even with the internet allowed, a page can't reach other apps' servers on this phone
+        new Prefs(app).set(Prefs.INTERNET, true);
+        try (java.net.ServerSocket other = new java.net.ServerSocket(0, 5, java.net.InetAddress.getByName("127.0.0.1"))) {
+            String to = "http://127.0.0.1:" + other.getLocalPort() + "/";
+            write(DIR + "/w.js", "fetch('" + to + "w',{mode:'no-cors'}).then(()=>postMessage(1),()=>postMessage(1))");
+            write(DIR + "/probe.html", "<title>probe</title><img src=" + to + "i><iframe src=" + to + "f></iframe><script>fetch('" + to
+                    + "x',{mode:'no-cors'}).catch(()=>0).then(()=>{const w=new Worker('w.js');w.onmessage=w.onerror=()=>setTimeout(()=>document.title='probe done',1000)})</script>");
+            page(tree, "probe.html");
+            see(By.text("probe done"));
+            other.setSoTimeout(1000);
+            try {
+                java.net.Socket got = other.accept();
+                byte[] head = new byte[200];
+                int n = got.getInputStream().read(head);
+                throw new AssertionError("page reached another server: " + new String(head, 0, Math.max(0, n)));
+            } catch (java.net.SocketTimeoutException nothing) {
+                // good
+            }
+        }
+        new Prefs(app).set(Prefs.INTERNET, false);
+        see(By.text("Close")).click();
+        home();
 
         // --- sharing ends when the network does
         see(By.text("File Sharing")).click();
@@ -260,10 +314,48 @@ public class AppTest {
         shell("svc wifi enable");
 
         // --- dark theme
-        shell("cmd uimode night yes");
-        SystemClock.sleep(3000);
-        shot("9-share-dark");
-        shell("cmd uimode night no");
+        SystemClock.sleep(8000); // Wi-Fi comes back
+        see(By.desc("Theme")).click();
+        see(By.text("Same as phone"));
+        shot("c-theme");
+        see(By.text("Dark")).click();
+        SystemClock.sleep(1500);
+        for (int i = 0; i < 10 && ServerService.state != ServerService.ON; i++) {
+            if (ServerService.state == ServerService.OFF) see(By.text("Start")).click();
+            SystemClock.sleep(2000);
+        }
+        shot("d-dark-live");
+        see(By.text("Show")).click();
+        see(By.text(pw));
+        shot("e-password-must-be-black"); // Android blanks protected screens
+        see(By.text("Log")).click();
+        shot("f-dark-log");
+        see(By.text("Web Serve")).click();
+        shot("g-dark-web");
+        see(By.text("File Sharing")).click();
+        see(By.text("Stop")).click();
+        see(By.text("Not sharing"));
+        shot("h-dark-off");
+        new Prefs(app).setTheme(0);
+    }
+
+    private void home() {
+        app.startActivity(new Intent(app, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK));
+    }
+
+    private void page(Uri tree, String name) {
+        Uri doc = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree) + "/" + name);
+        app.startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(doc, "text/html").setPackage(app.getPackageName())
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_GRANT_READ_URI_PERMISSION));
+    }
+
+    private static String status(String address, int port, String host) throws Exception {
+        try (java.net.Socket s = new java.net.Socket(java.net.InetAddress.getByName(address), port)) {
+            s.getOutputStream().write(("GET /index.html HTTP/1.1\r\nHost: " + host + "\r\nConnection: close\r\n\r\n").getBytes());
+            byte[] b = new byte[12];
+            new java.io.DataInputStream(s.getInputStream()).readFully(b);
+            return new String(b, 9, 3);
+        }
     }
 
     private int put(String path, String pw, String text) throws Exception {

@@ -1,14 +1,20 @@
 package io.github.sirfreezingzero.simplehttp;
 
+import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.ClipData;
 import android.content.ClipDescription;
 import android.content.ClipboardManager;
+import android.content.Context;
 import android.content.Intent;
 import android.content.res.ColorStateList;
+import android.content.res.Configuration;
+import android.graphics.Canvas;
+import android.graphics.Paint;
 import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.os.Build;
@@ -19,16 +25,17 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowInsets;
+import android.view.WindowManager;
+import android.view.accessibility.AccessibilityNodeInfo;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
-import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 
 import java.util.function.Consumer;
 
-/** The few view shapes the app is built from: dense rows, thin lines, one accent. */
+/** The few view shapes the app is built from: dense rows, thin lines, square corners, black on white. */
 final class Ui {
     static final int FILL = ViewGroup.LayoutParams.MATCH_PARENT, WRAP = ViewGroup.LayoutParams.WRAP_CONTENT;
 
@@ -51,6 +58,13 @@ final class Ui {
         t.setText(s);
         t.setTextSize(sp);
         t.setTextColor(color(color));
+        return t;
+    }
+
+    /** Narrow and heavy: titles, addresses and codes. */
+    TextView head(String s, float sp, int color) {
+        TextView t = text(s, sp, color);
+        t.setTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD));
         return t;
     }
 
@@ -80,27 +94,37 @@ final class Ui {
     View rule() {
         View v = new View(c);
         v.setBackgroundColor(color(R.color.line));
-        v.setLayoutParams(new LinearLayout.LayoutParams(FILL, Math.max(1, dp(0.75f))));
+        v.setLayoutParams(new LinearLayout.LayoutParams(FILL, hair()));
         return v;
     }
 
-    TextView section(String s) {
-        TextView t = text(s, 12, R.color.dim);
-        t.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        t.setPadding(dp(14), dp(14), dp(14), dp(4));
-        if (Build.VERSION.SDK_INT >= 28) t.setAccessibilityHeading(true);
-        return t;
+    int hair() {
+        return Math.max(1, dp(0.75f));
     }
 
-    /** A tappable row: a label, a small second line, and an optional view at the end. */
+    /** Starts a group of rows: a line across, then its name. */
+    View section(String s) {
+        LinearLayout l = column();
+        l.setPadding(0, dp(8), 0, 0);
+        l.addView(rule());
+        TextView t = head(s, 14, R.color.dim);
+        t.setPadding(dp(16), dp(10), dp(16), dp(2));
+        t.setAccessibilityHeading(true);
+        l.addView(t);
+        return l;
+    }
+
+    /** A setting: its name, an optional small second line, and a value or control at the end. */
     final class Row extends LinearLayout {
         final TextView title = text("", 15, R.color.text), sub = text("", 12, R.color.dim);
+        private final View end;
 
         Row(String name, View end) {
             super(c);
+            this.end = end;
             setGravity(Gravity.CENTER_VERTICAL);
-            setMinimumHeight(dp(48));
-            setPadding(dp(14), dp(5), dp(14), dp(5));
+            setMinimumHeight(dp(44));
+            setPaddingRelative(dp(16), dp(4), dp(end instanceof Link ? 4 : 16), dp(4));
             title.setText(name);
             LinearLayout words = column();
             words.addView(title);
@@ -109,7 +133,7 @@ final class Ui {
             addView(words, grow());
             if (end != null) {
                 LayoutParams p = new LayoutParams(WRAP, WRAP);
-                p.setMarginStart(dp(10));
+                p.setMarginStart(dp(12));
                 addView(end, p);
             }
         }
@@ -120,76 +144,189 @@ final class Ui {
             return this;
         }
 
+        Row value(String s) {
+            ((TextView) end).setText(s);
+            return this;
+        }
+
         Row tap(Runnable r) {
-            setBackground(new RippleDrawable(ColorStateList.valueOf(color(R.color.line)), null, new ColorDrawable(0xffffffff)));
+            setBackground(press(null));
             setOnClickListener(v -> r.run());
             return this;
         }
 
         void enable(boolean on) {
             setEnabled(on);
-            setAlpha(on ? 1 : 0.55f);
-            // A disabled Switch turns grey and reads as off, so it keeps its colour and only fades.
-            for (int i = 1; i < getChildCount(); i++) if (!(getChildAt(i) instanceof Switch)) getChildAt(i).setEnabled(on);
+            setAlpha(on ? 1 : 0.5f);
+            if (end != null) end.setEnabled(on);
         }
+    }
+
+    /** A row whose value is shown at the end and changed by tapping. */
+    Row valueRow(String name, Runnable r) {
+        return new Row(name, text("", 15, R.color.dim)).tap(r);
     }
 
     /** A setting that is on or off. The switch moves only if {@code change} accepts. */
     final class Toggle {
         final Row row;
-        private final Switch sw = new Switch(c);
+        private final Lever lever = new Lever(c);
+        private boolean on;
 
         Toggle(String name, String sub, Consumer<Boolean> change) {
-            sw.setClickable(false);
-            sw.setFocusable(false);
-            sw.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-            row = new Row(name, sw).sub(sub).tap(() -> change.accept(!sw.isChecked()));
+            row = new Row(name, lever).sub(sub).tap(() -> change.accept(!on));
+            row.setAccessibilityDelegate(new View.AccessibilityDelegate() {
+                @Override public void onInitializeAccessibilityNodeInfo(View v, AccessibilityNodeInfo i) {
+                    super.onInitializeAccessibilityNodeInfo(v, i);
+                    i.setClassName("android.widget.Switch");
+                    i.setCheckable(true);
+                    i.setChecked(on);
+                }
+            });
         }
 
-        void show(boolean on) {
-            sw.setChecked(on);
-            if (Build.VERSION.SDK_INT >= 30) row.setStateDescription(on ? "On" : "Off");
-            else row.setContentDescription(row.title.getText() + ", " + (on ? "on" : "off"));
+        void show(boolean value) {
+            on = value;
+            lever.set(value);
         }
     }
 
-    TextView button(String s, boolean strong, Runnable r) {
-        TextView t = text(s, 14, strong ? R.color.on_accent : R.color.text);
+    /** A square two-position switch: filled when on, hollow when off. */
+    private static final class Lever extends View {
+        private final Paint paint = new Paint();
+        private float at;
+        private boolean known, on;
+        private ValueAnimator move;
+
+        Lever(Context c) {
+            super(c);
+            setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+        }
+
+        void set(boolean value) {
+            if (known && value == on) return;
+            on = value;
+            if (move != null) move.cancel();
+            float to = value ? 1 : 0;
+            if (known && isShown()) {
+                move = ValueAnimator.ofFloat(at, to).setDuration(110);
+                move.addUpdateListener(a -> {
+                    at = (float) a.getAnimatedValue();
+                    invalidate();
+                });
+                move.start();
+            } else {
+                at = to;
+                invalidate();
+            }
+            known = true;
+        }
+
+        @Override protected void onMeasure(int w, int h) {
+            float d = getResources().getDisplayMetrics().density;
+            setMeasuredDimension(Math.round(36 * d), Math.round(18 * d));
+        }
+
+        @Override protected void onDraw(Canvas g) {
+            float d = getResources().getDisplayMetrics().density, line = Math.round(1.5f * d), gap = Math.round(4 * d);
+            int w = getWidth(), h = getHeight(), ink = getContext().getColor(on ? R.color.text : R.color.dim);
+            paint.setColor(ink);
+            g.drawRect(0, 0, w, h, paint);
+            if (!on) {
+                paint.setColor(getContext().getColor(R.color.bg));
+                g.drawRect(line, line, w - line, h - line, paint);
+            }
+            float side = h - 2 * gap, x = gap + at * (w - 2 * gap - side);
+            paint.setColor(on ? getContext().getColor(R.color.bg) : ink);
+            g.drawRect(x, gap, x + side, gap + side, paint);
+        }
+    }
+
+    /** A button without a frame, for the end of a row or a toolbar. */
+    final class Link extends TextView {
+        Link(String s, Runnable r) {
+            super(c);
+            setText(s);
+            setTextSize(14);
+            setTextColor(color(R.color.text));
+            button(this, r);
+            setBackground(press(null));
+        }
+    }
+
+    private void button(TextView t, Runnable r) {
         t.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         t.setGravity(Gravity.CENTER);
         t.setMinHeight(dp(40));
         t.setMinWidth(dp(48));
-        t.setPadding(dp(13), 0, dp(13), 0);
+        t.setPadding(dp(12), 0, dp(12), 0);
         t.setMaxLines(1);
-        fill(t, strong ? R.color.accent : R.color.surface, !strong);
         t.setOnClickListener(v -> r.run());
         t.setAccessibilityDelegate(new View.AccessibilityDelegate() {
-            @Override public void onInitializeAccessibilityNodeInfo(View v, android.view.accessibility.AccessibilityNodeInfo i) {
+            @Override public void onInitializeAccessibilityNodeInfo(View v, AccessibilityNodeInfo i) {
                 super.onInitializeAccessibilityNodeInfo(v, i);
                 i.setClassName("android.widget.Button");
             }
         });
+    }
+
+    /** A solid button for the main action, or an outlined one. */
+    TextView button(String s, boolean solid, Runnable r) {
+        TextView t = text(s, 14, R.color.text);
+        button(t, r);
+        paint(t, solid, R.color.text);
         return t;
     }
 
-    void fill(View v, int color, boolean border) {
+    void paint(TextView t, boolean solid, int ink) {
+        t.setTextColor(color(solid ? R.color.bg : ink));
         GradientDrawable g = new GradientDrawable();
-        g.setColor(color(color));
-        g.setCornerRadius(dp(4));
-        if (border) g.setStroke(Math.max(1, dp(0.75f)), color(R.color.line));
-        v.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33888888), g, null));
+        if (solid) g.setColor(color(ink));
+        else g.setStroke(hair(), color(ink));
+        t.setBackground(press(g));
     }
 
-    /** Buttons in a row with even gaps, inside the page margin. */
-    LinearLayout buttons(View... views) {
+    private RippleDrawable press(Drawable under) {
+        return new RippleDrawable(ColorStateList.valueOf(0x40808080), under, new ColorDrawable(0xffffffff));
+    }
+
+    /** Buttons joined in one frame, divided by lines. */
+    LinearLayout strip(int ink, TextView... buttons) {
         LinearLayout l = new LinearLayout(c);
-        l.setPadding(dp(14), dp(6), dp(14), dp(8));
-        for (int i = 0; i < views.length; i++) {
-            LinearLayout.LayoutParams p = grow();
-            if (i > 0) p.setMarginStart(dp(8));
-            l.addView(views[i], p);
+        GradientDrawable g = new GradientDrawable();
+        g.setStroke(hair(), color(ink));
+        l.setBackground(g);
+        for (int i = 0; i < buttons.length; i++) {
+            if (i > 0) {
+                View v = new View(c);
+                v.setBackgroundColor(color(ink));
+                l.addView(v, new LinearLayout.LayoutParams(hair(), FILL));
+            }
+            buttons[i].setTextColor(color(ink));
+            l.addView(buttons[i], grow());
         }
         return l;
+    }
+
+    LinearLayout.LayoutParams inset(int top, int bottom) {
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(FILL, WRAP);
+        p.setMargins(dp(16), dp(top), dp(16), dp(bottom));
+        return p;
+    }
+
+    /** Applies the light or dark choice made in the app over the phone's own. */
+    static Context themed(Context base) {
+        int t = new Prefs(base).theme();
+        if (t == 0) return base;
+        Configuration k = new Configuration();
+        k.uiMode = t == 2 ? Configuration.UI_MODE_NIGHT_YES : Configuration.UI_MODE_NIGHT_NO;
+        return base.createConfigurationContext(k);
+    }
+
+    /** Stops other apps from drawing over this screen to steal taps. */
+    static void guard(Activity a, View root) {
+        root.setFilterTouchesWhenObscured(true);
+        if (Build.VERSION.SDK_INT >= 31) a.getWindow().setHideOverlayWindows(true);
     }
 
     void toast(String s) {
@@ -224,6 +361,7 @@ final class Ui {
         AlertDialog d = new AlertDialog.Builder(c).setTitle(title).setView(f)
                 .setPositiveButton("Save", (x, w) -> done.accept(e.getText().toString().trim()))
                 .setNegativeButton("Cancel", null).create();
+        if (!number) d.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE); // a password: keep it out of screenshots
         d.show();
         e.requestFocus();
     }

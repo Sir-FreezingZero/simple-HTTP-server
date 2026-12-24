@@ -40,7 +40,8 @@ public final class SiteHandler implements HttpServer.Handler {
 
     /** Must be called once the port is known, before the address is given out. */
     public void bound(int port) {
-        cookie = "shs" + port; // cookies ignore ports, so the name carries it
+        // __Host- makes browsers refuse a cookie planted over plain HTTP. Cookies ignore ports, so the name has it.
+        cookie = (scheme.equals("https") ? "__Host-shs" : "shs") + port;
         origin = scheme + "://" + host + ":" + port;
     }
 
@@ -51,7 +52,14 @@ public final class SiteHandler implements HttpServer.Handler {
     @Override public void handle(Request q, Response r) throws IOException {
         r.header("X-Content-Type-Options", "nosniff").header("Referrer-Policy", "same-origin")
                 .header("X-Frame-Options", "SAMEORIGIN").header("Cross-Origin-Resource-Policy", "same-origin")
-                .header("Cache-Control", "no-store");
+                .header("Cache-Control", "no-store").header("X-DNS-Prefetch-Control", "off");
+        if (!opt.runsPages()) {
+            r.header("Cross-Origin-Opener-Policy", "same-origin")
+                    .header("Permissions-Policy", "camera=(), microphone=(), geolocation=(), usb=(), payment=()");
+        } else if (opt.pagePolicy != null) {
+            // On every reply, not just pages: workers obey the policy that came with their own script.
+            r.header("Content-Security-Policy", opt.pagePolicy);
+        }
         String o = origin;
         if (o == null) throw new HttpError(500, "Starting");
         // Stops DNS rebinding: a hostile site can point its own name here, but not change this header.
@@ -61,6 +69,7 @@ public final class SiteHandler implements HttpServer.Handler {
         boolean read = q.method.equals("GET") || q.method.equals("HEAD");
         if (!read) checkSameOrigin(q);
         if (!authorize(q, r)) return;
+        q.trust();
 
         if (read) get(q, r);
         else if (q.method.equals("PUT")) upload(q, r);
@@ -85,15 +94,14 @@ public final class SiteHandler implements HttpServer.Handler {
         if (opt.local) {
             String link = q.query.get("shs-open");
             if (link != null && auth.useLink(link)) {
-                r.header("Set-Cookie", cookie + "=" + auth.newSession() + "; Path=/; HttpOnly; SameSite=Lax");
+                r.header("Set-Cookie", cookie + "=" + auth.newSession(null) + "; Path=/; HttpOnly; SameSite=Strict");
                 redirect(r, 302, q.path, q.slash);
                 return false;
             }
-            if (auth.isSession(c)) return true;
+            if (auth.isSession(c, null)) return true;
             throw new HttpError(403, "Open this page from the app");
         }
-        if (!opt.requirePassword) return true;
-        if (auth.isSession(c)) {
+        if (auth.isSession(c, q.client)) {
             if (q.method.equals("POST") && q.query.containsKey("logout")) {
                 auth.end(c);
                 r.header("Set-Cookie", cookie + "=; Path=/; Max-Age=0; HttpOnly; SameSite=Strict");
@@ -119,7 +127,7 @@ public final class SiteHandler implements HttpServer.Handler {
             String given = Names.parseQuery(q.readForm(4096)).get("password");
             try {
                 if (given != null && auth.check(q.client, given.trim(), opt.password)) {
-                    r.header("Set-Cookie", cookie + "=" + auth.newSession() + "; Path=/; HttpOnly; SameSite=Strict"
+                    r.header("Set-Cookie", cookie + "=" + auth.newSession(q.client) + "; Path=/; HttpOnly; SameSite=Strict"
                             + (q.secure ? "; Secure" : ""));
                     redirect(r, 303, q.path, q.slash);
                     return false;
@@ -132,7 +140,7 @@ public final class SiteHandler implements HttpServer.Handler {
         }
         String nonce = Auth.token();
         r.header("Content-Security-Policy", Pages.policy(nonce));
-        r.send(status, "text/html; charset=utf-8", Pages.login(opt.title, error, nonce));
+        r.send(status, "text/html; charset=utf-8", Pages.login(error, nonce));
         return false;
     }
 
@@ -199,9 +207,7 @@ public final class SiteHandler implements HttpServer.Handler {
         boolean active = Mime.isActive(type);
         if (q.query.containsKey("dl")) {
             r.header("Content-Disposition", "attachment; filename*=UTF-8''" + Names.encode(e.name));
-        } else if (opt.runsPages()) {
-            if (active && opt.pagePolicy != null) r.header("Content-Security-Policy", opt.pagePolicy);
-        } else if (active) {
+        } else if (active && !opt.runsPages()) {
             // A shared page must not run scripts as this site: it could act with the visitor's session.
             r.header("Content-Security-Policy", "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:");
         }

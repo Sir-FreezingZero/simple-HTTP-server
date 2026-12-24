@@ -1,11 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="bg">#101315</color>
-    <color name="surface">#1A1F22</color>
-    <color name="line">#2C3338</color>
-    <color name="text">#E4E8EA</color>
-    <color name="dim">#93A0A8</color>
-    <color name="accent">#4CC38A</color>
-    <color name="on_accent">#06251A</color>
-    <color name="warn">#FF8A80</color>
+    <color name="bg">#000000</color>
+    <color name="surface">#1C1C1C</color>
+    <color name="line">#3A3A3A</color>
+    <color name="text">#F2F2F2</color>
+    <color name="dim">#A0A0A0</color>
+    <color name="warn">#FF7A70</color>
 </resources>

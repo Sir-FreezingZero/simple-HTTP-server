@@ -11,18 +11,36 @@ import java.util.Map;
 
 /** Sessions, one-time links and the lockout on wrong passwords. */
 public final class Auth {
-    private static final long SESSION = 12 * 3600_000L, LINK = 60_000L, MAX_LOCK = 15 * 60_000L;
-    private static final int FREE_TRIES = 5;
+    private static final long SESSION = 12 * 3600_000L, IDLE = 30 * 60_000L, LINK = 60_000L, MAX_LOCK = 15 * 60_000L;
+    static final int FREE_TRIES = 5, ALL_TRIES = 30;
     private static final SecureRandom RANDOM = new SecureRandom();
+
+    private static final class Session {
+        final String client;
+        final long end = System.currentTimeMillis() + SESSION;
+        long used = System.currentTimeMillis();
+
+        Session(String client) {
+            this.client = client;
+        }
+
+        boolean alive() {
+            long now = System.currentTimeMillis();
+            return client == null || now < end && now - used < IDLE;
+        }
+    }
 
     private static final class Fails {
         int count;
         long until, last;
     }
 
-    private final Map<String, Long> sessions = new LinkedHashMap<>();
+    private final Map<String, Session> sessions = new LinkedHashMap<>();
     private final Map<String, Long> links = new LinkedHashMap<>();
     private final Map<String, Fails> fails = new HashMap<>();
+    private int allFails;
+    /** Told once when wrong passwords from everyone together pass the limit. Nobody can sign in after that. */
+    public volatile Runnable onAttack;
 
     /** A readable password: no look-alike characters, about 59 bits. */
     public static String newPassword() {
@@ -40,8 +58,17 @@ public final class Auth {
         return s.toString();
     }
 
-    synchronized String newSession() {
-        return put(sessions, SESSION);
+    /** @param client the only address that may use it, or null for a page on this phone, which also never idles out */
+    synchronized String newSession(String client) {
+        sessions.values().removeIf(s -> !s.alive());
+        while (sessions.size() >= 200) {
+            Iterator<String> i = sessions.keySet().iterator();
+            i.next();
+            i.remove();
+        }
+        String t = token();
+        sessions.put(t, new Session(client));
+        return t;
     }
 
     /** A token that opens one session, once, within a minute. */
@@ -62,9 +89,11 @@ public final class Auth {
         return t;
     }
 
-    synchronized boolean isSession(String token) {
-        Long until = token == null ? null : sessions.get(token);
-        return until != null && until > System.currentTimeMillis();
+    synchronized boolean isSession(String token, String client) {
+        Session s = token == null ? null : sessions.get(token);
+        if (s == null || !s.alive() || !java.util.Objects.equals(s.client, client)) return false;
+        s.used = System.currentTimeMillis();
+        return true;
     }
 
     synchronized boolean useLink(String token) {
@@ -81,8 +110,16 @@ public final class Auth {
         links.clear();
     }
 
+    /** Forgets everything, for a new sharing session. */
+    public synchronized void reset() {
+        endAll();
+        fails.clear();
+        allFails = 0;
+    }
+
     /** Checks a password. Throws 429 while this client is locked out. */
     synchronized boolean check(String client, String given, String expected) throws HttpError {
+        if (allFails >= ALL_TRIES) throw new HttpError(429, "Locked after too many wrong passwords.");
         long now = System.currentTimeMillis();
         Fails f = fails.get(client);
         if (f != null && f.until > now) {
@@ -97,6 +134,8 @@ public final class Auth {
             fails.put(client, f = new Fails());
         }
         f.last = now;
+        Runnable alarm = onAttack;
+        if (++allFails == ALL_TRIES && alarm != null) alarm.run();
         if (++f.count >= FREE_TRIES) f.until = now + Math.min(MAX_LOCK, 30_000L << Math.min(5, f.count - FREE_TRIES));
         return false;
     }

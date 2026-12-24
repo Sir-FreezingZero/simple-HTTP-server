@@ -16,22 +16,27 @@ final class Pages {
     }
 
     private static final String CSS = ""
-            + ":root{color-scheme:light dark;--b:#fff;--s:#f1f4f5;--l:#d6dcdf;--t:#15191c;--d:#59646b;--a:#0b6e4f;--w:#b3261e}"
-            + "@media(prefers-color-scheme:dark){:root{--b:#101315;--s:#1a1f22;--l:#2c3338;--t:#e4e8ea;--d:#93a0a8;--a:#4cc38a;--w:#ff8a80}}"
-            + "*{box-sizing:border-box}body{margin:0 auto;max-width:1000px;padding:8px 12px 32px;background:var(--b);color:var(--t);font:14px/1.4 system-ui,sans-serif}"
-            + "a{color:inherit;text-decoration:none}a:hover{text-decoration:underline}"
-            + "nav{padding:6px 0;font-size:15px;overflow-wrap:anywhere}nav a{color:var(--a)}nav i{color:var(--d);font-style:normal;padding:0 5px}"
-            + ".bar{display:flex;flex-wrap:wrap;gap:6px;padding:4px 0 8px}"
-            + "button,.b,input{font:inherit;color:var(--t);background:var(--s);border:1px solid var(--l);border-radius:4px;padding:5px 10px;min-height:32px}"
-            + "button,.b{cursor:pointer}input{flex:1;min-width:120px}:focus-visible{outline:2px solid var(--a);outline-offset:1px}"
-            + "table{width:100%;border-collapse:collapse}th{font-weight:500;color:var(--d);text-align:left;font-size:12px}"
-            + "th button{all:unset;cursor:pointer}th button:focus-visible{outline:2px solid var(--a)}"
-            + "th,td{padding:6px 6px;border-bottom:1px solid var(--l)}td:first-child{overflow-wrap:anywhere}td:first-child a{display:block}"
-            + ".n{text-align:right;white-space:nowrap;color:var(--d);font-variant-numeric:tabular-nums}.f{font-weight:600}"
-            + ".x button{padding:2px 7px;min-height:26px;font-size:12px}#m{min-height:20px;color:var(--d)}.e{color:var(--w)}"
-            + "body.drag{outline:2px dashed var(--a);outline-offset:-6px}"
-            + "form.in{max-width:300px;margin:18vh auto 0;display:grid;gap:8px}form.in h1{font-size:17px;margin:0}"
-            + "@media(max-width:560px){.t{display:none}}";
+            + ":root{color-scheme:light dark;--b:#fff;--s:#efefef;--l:#c9c9c9;--t:#000;--d:#5c5c5c;--w:#b3130b}"
+            + "@media(prefers-color-scheme:dark){:root{--b:#000;--s:#1c1c1c;--l:#3a3a3a;--t:#f2f2f2;--d:#a0a0a0;--w:#ff7a70}}"
+            + "*{box-sizing:border-box}body{margin:0 auto;max-width:1040px;padding:0 16px 40px;background:var(--b);color:var(--t);font:14px/1.4 Roboto,system-ui,sans-serif}"
+            + "a{color:inherit;text-decoration:none}a:hover{text-decoration:underline;text-underline-offset:3px}"
+            + ".top{display:flex;gap:12px;align-items:center;padding:14px 0 10px}nav{flex:1;min-width:0;font:700 22px/1.2 'Roboto Condensed','Arial Narrow',Roboto,system-ui,sans-serif;overflow-wrap:anywhere}nav a:not(:last-child),nav i{color:var(--d)}nav i{font-style:normal;padding:0 6px;font-weight:400}"
+            + ".bar{display:flex;flex-wrap:wrap;gap:0;border:1px solid var(--t)}"
+            + "button,.b,input{font:inherit;color:var(--t);background:none;border:0;border-radius:0;padding:0 12px;height:36px;line-height:36px}"
+            + "button,.b{cursor:pointer;font-weight:500}button:hover,.b:hover{background:var(--t);color:var(--b);text-decoration:none}"
+            + ".bar>*+*{border-left:1px solid var(--l)}.bar input{flex:1 1 130px;min-width:0}"
+            + ":focus-visible{outline:2px solid var(--t);outline-offset:2px}.bar :focus-visible,td :focus-visible{outline-offset:-2px}"
+            + "table{width:100%;border-collapse:collapse}th{text-align:left;font-weight:400;font-size:12px;color:var(--d)}"
+            + "th button{all:unset;cursor:pointer}th button:hover{all:unset;cursor:pointer;color:var(--t)}th button:focus-visible{outline:2px solid var(--t)}"
+            + "th,td{padding:0 8px 0 0;height:38px;border-bottom:1px solid var(--l)}th{height:30px}tbody tr:hover td{background:var(--s)}"
+            + "td:first-child{overflow-wrap:anywhere;padding-left:0}td:first-child a{display:block;padding:7px 0}"
+            + ".n{text-align:right;white-space:nowrap;color:var(--d);font-variant-numeric:tabular-nums}.f{font-weight:700}"
+            + ".x{padding:0}.x button,.x .b{display:inline-block;height:30px;line-height:30px;padding:0 9px;font-size:13px;color:var(--t)}.x button:hover,.x .b:hover{color:var(--b)}"
+            + "#m{min-height:28px;line-height:28px;color:var(--d)}.e{color:var(--w)}#m.e{font-weight:500}"
+            + "body.drag{box-shadow:inset 0 0 0 4px var(--t);min-height:100vh}"
+            + "form.in{max-width:320px;margin:20vh auto 0;display:grid;gap:10px}form.in h1{font:700 28px/1.1 'Roboto Condensed','Arial Narrow',Roboto,system-ui,sans-serif;margin:0}"
+            + ".in label{color:var(--d)}.in input{border:1px solid var(--t);height:44px;font-size:16px}.in button{background:var(--t);color:var(--b);height:44px}.in button:hover{opacity:.85}"
+            + "@media(max-width:560px){.bar input{flex-basis:100%}.bar input+*{border-left:0}.bar>*{border-top:1px solid var(--l)}.bar>:first-child{border-top:0}.bar .b,.bar button{flex:1;text-align:center}.t{display:none}.x button,.x .b{padding:0 7px}}";
 
     private static final String JS = ""
             + "const $=s=>document.querySelector(s),m=$('#m'),tb=$('tbody'),rows=()=>[...tb.rows];"
@@ -60,10 +65,10 @@ final class Pages {
                 .append(Names.html(title)).append("</title><style nonce=").append(nonce).append('>').append(CSS).append("</style>");
     }
 
-    static String login(String title, String error, String nonce) {
+    static String login(String error, String nonce) {
         StringBuilder b = head("Sign in", nonce);
-        b.append("<body><form class=in method=post action='?login'><h1>").append(Names.html(title)).append("</h1>")
-                .append("<label for=p>Password, shown on the phone that is sharing</label>")
+        b.append("<body><form class=in method=post action='?login'><h1>Sign in</h1>")
+                .append("<label for=p>The password is on the phone that is sharing.</label>")
                 .append("<input id=p name=password type=password autocomplete=current-password required autofocus>")
                 .append("<button>Sign in</button>");
         if (error != null) b.append("<div class=e role=alert>").append(Names.html(error)).append("</div>");
@@ -75,15 +80,16 @@ final class Pages {
         SimpleDateFormat utc = new SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.ROOT);
         utc.setTimeZone(TimeZone.getTimeZone("UTC"));
         StringBuilder b = head(path.isEmpty() ? o.title : path.get(path.size() - 1), nonce);
-        b.append("<body><nav aria-label=Path><a href='/'>").append(Names.html(o.title)).append("</a>");
+        b.append("<body><div class=top><nav aria-label=Path><a href='/'>").append(Names.html(o.title)).append("</a>");
         for (int i = 0; i < path.size(); i++) {
             b.append("<i>/</i><a href='").append(Names.href(path.subList(0, i + 1), true)).append("'>")
                     .append(Names.html(path.get(i))).append("</a>");
         }
-        b.append("</nav><div class=bar><input id=q type=search placeholder=Filter aria-label=Filter>");
+        b.append("</nav>");
+        if (!o.local) b.append("<form method=post action='?logout'><button>Sign out</button></form>");
+        b.append("</div><div class=bar><input id=q type=search placeholder=Filter aria-label=Filter>");
         if (up) b.append("<button id=up>Upload</button><input id=fi type=file multiple hidden><button id=mk>New folder</button>");
         if (!o.local) b.append("<a class=b href='?zip'>ZIP</a>");
-        if (o.requirePassword && !o.local) b.append("<form method=post action='?logout'><button>Sign out</button></form>");
         b.append("</div><div id=m role=status></div><table><thead><tr><th><button data-s=n>Name</button><th class=n><button data-s=z>Size</button>")
                 .append("<th class='n t'><button data-s=m>Modified</button>");
         b.append(o.local ? "" : "<th>").append("</thead><tbody>");
@@ -99,7 +105,7 @@ final class Pages {
             if (!o.local) {
                 b.append("<td class='n x'>");
                 if (mod) b.append("<button data-ren>Rename</button> <button data-del>Delete</button> ");
-                b.append("<a class=b href=\"./").append(u).append(e.dir ? "?zip" : "?dl").append("\" aria-label=\"Download ").append(n).append("\">↓</a>");
+                b.append("<a class=b href=\"./").append(u).append(e.dir ? "?zip" : "?dl").append("\" aria-label=\"Download ").append(n).append("\">Save</a>");
             }
         }
         b.append("</tbody></table>");

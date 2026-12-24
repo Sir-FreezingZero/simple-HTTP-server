@@ -31,9 +31,16 @@ import java.util.TimeZone;
 import javax.net.ssl.KeyManagerFactory;
 import javax.net.ssl.SSLContext;
 
-/** This device's own certificate: P-256, self-signed, made once and kept in private app storage. */
+/** This device's own certificate: P-256, self-signed, made once and kept encrypted. TLS 1.3 only. */
 public final class Tls {
-    // Not a secret. PKCS12 wants a password; what protects the file is the app sandbox.
+    /** Encrypts the key file, with a key that the file system never sees. */
+    public interface Vault {
+        byte[] seal(byte[] plain) throws GeneralSecurityException;
+
+        byte[] open(byte[] sealed) throws GeneralSecurityException;
+    }
+
+    // Not a secret. PKCS12 wants a password; the Vault is what protects the file.
     private static final char[] PASS = "local".toCharArray();
     private static final String ALIAS = "server";
     private static final long DAY = 86_400_000L;
@@ -47,12 +54,15 @@ public final class Tls {
         this.fingerprint = fingerprint;
     }
 
-    public static synchronized Tls load(File file) throws IOException, GeneralSecurityException {
+    public static synchronized Tls load(File file, Vault vault) throws IOException, GeneralSecurityException {
         KeyStore ks = null;
         if (file.exists()) {
             try (InputStream in = new FileInputStream(file)) {
+                ByteArrayOutputStream sealed = new ByteArrayOutputStream();
+                byte[] buf = new byte[4096];
+                for (int n; (n = in.read(buf)) > 0; ) sealed.write(buf, 0, n);
                 ks = KeyStore.getInstance("PKCS12");
-                ks.load(in, PASS);
+                ks.load(new ByteArrayInputStream(vault.open(sealed.toByteArray())), PASS);
                 ((X509Certificate) ks.getCertificate(ALIAS)).checkValidity(new Date(System.currentTimeMillis() + DAY));
             } catch (IOException | GeneralSecurityException | RuntimeException e) {
                 ks = null; // damaged or about to expire: make a new one
@@ -61,8 +71,10 @@ public final class Tls {
         if (ks == null) {
             ks = create();
             File tmp = new File(file.getPath() + ".tmp");
+            ByteArrayOutputStream plain = new ByteArrayOutputStream();
+            ks.store(plain, PASS);
             try (OutputStream out = new FileOutputStream(tmp)) {
-                ks.store(out, PASS);
+                out.write(vault.seal(plain.toByteArray()));
             }
             if (!tmp.renameTo(file)) throw new IOException("Can't save certificate");
         }
@@ -73,9 +85,10 @@ public final class Tls {
         return new Tls(ctx, fingerprint(ks.getCertificate(ALIAS)));
     }
 
+    /** TLS 1.3 only: no renegotiation, no old cipher modes, forward secrecy always. */
     static String[] protocols(String[] supported) {
         List<String> out = new ArrayList<>();
-        for (String p : supported) if (p.equals("TLSv1.3") || p.equals("TLSv1.2")) out.add(p);
+        for (String p : supported) if (p.equals("TLSv1.3")) out.add(p);
         return out.toArray(new String[0]);
     }
 

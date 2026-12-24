@@ -43,9 +43,14 @@ public final class Names {
         if (name.isEmpty() || name.equals(".") || name.equals("..")) return false;
         for (int i = 0; i < name.length(); i++) {
             char c = name.charAt(i);
-            if (c == '/' || c == '\\' || c < 0x20 || c == 0x7f) return false;
+            if (c == '/' || c == '\\' || c < 0x20 || c >= 0x7f && c < 0xa0) return false;
         }
         return true;
+    }
+
+    /** Invisible characters that reorder text, used to make "photo_gpj.exe" look like "photo_exe.jpg". */
+    private static boolean isTrick(char c) {
+        return c >= 0x202a && c <= 0x202e || c >= 0x2066 && c <= 0x2069 || c == 0x200e || c == 0x200f || c == 0x061c;
     }
 
     /** Checks a name a client wants to create. */
@@ -54,6 +59,7 @@ public final class Names {
         String n = name.trim();
         if (!isSafe(n) || n.getBytes(StandardCharsets.UTF_8).length > 240) throw new HttpError(400, "Bad name");
         for (int i = 0; i < n.length(); i++) {
+            if (isTrick(n.charAt(i))) throw new HttpError(400, "Name has hidden characters");
             if (":*?\"<>|".indexOf(n.charAt(i)) >= 0) throw new HttpError(400, "Name has a character Android can't store");
         }
         if (n.startsWith(".") && !allowHidden) throw new HttpError(400, "Hidden names are not allowed");
@@ -119,7 +125,7 @@ public final class Names {
                 case '>': b.append("&gt;"); break;
                 case '"': b.append("&quot;"); break;
                 case '\'': b.append("&#39;"); break;
-                default: b.append(c);
+                default: b.append(isTrick(c) ? '\ufffd' : c);
             }
         }
         return b.toString();

@@ -81,8 +81,8 @@ public final class ServerService extends Service {
         return s != null && kept == s;
     }
 
-    static String keptOrigin() {
-        return kept == null ? null : kept.origin();
+    static WebSession kept() {
+        return kept;
     }
 
     static void dropKept() {
@@ -129,13 +129,12 @@ public final class ServerService extends Service {
 
     private void show() {
         Notification n = notification();
-        if (Build.VERSION.SDK_INT >= 29) startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE);
-        else startForeground(1, n);
+        startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE);
     }
 
     private Notification notification() {
         String title = state == ON ? "Sharing " + OPTIONS.title : state == STARTING ? "Starting" : "Page open in browser";
-        String text = state == ON ? url : state == STARTING ? "" : kept == null ? "" : kept.origin();
+        String text = state == ON ? url : state == STARTING ? "" : kept == null ? "" : kept.name;
         PendingIntent open = PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
         PendingIntent stop = PendingIntent.getService(this, 0, new Intent(this, ServerService.class).setAction(STOP), PendingIntent.FLAG_IMMUTABLE);
         Notification.Builder b = new Notification.Builder(this, CHANNEL)
@@ -171,20 +170,26 @@ public final class ServerService extends Service {
         }
         p.copyTo(OPTIONS);
         OPTIONS.title = SafStore.name(getContentResolver(), folder);
-        AUTH.endAll();
-        boolean https = p.on(Prefs.HTTPS);
+        if (OPTIONS.password.isEmpty()) {
+            stopShare("This phone's secure key storage isn't working");
+            return;
+        }
+        AUTH.reset();
+        AUTH.onAttack = () -> main.post(() -> {
+            if (mine == run) stopShare("Stopped: too many wrong passwords");
+        });
         int port = p.port();
-        File id = new File(getFilesDir(), "identity.p12");
+        File id = new File(getFilesDir(), "identity.bin");
         new Thread(() -> {
             HttpServer s = null;
             String error = null, print = null, origin = null;
             try {
                 SafStore store = new SafStore(getContentResolver(), folder);
                 if (store.find(java.util.Collections.emptyList()) == null) throw new SecurityException();
-                Tls tls = https ? Tls.load(id) : null;
-                print = tls == null ? null : tls.fingerprint;
-                SiteHandler h = new SiteHandler(store, OPTIONS, AUTH, a.ip.getHostAddress(), https, null);
-                s = new HttpServer(a.ip, port, tls == null ? null : tls.context, h, LOG, "share");
+                Tls tls = Tls.load(id, Vault.INSTANCE);
+                print = tls.fingerprint;
+                SiteHandler h = new SiteHandler(store, OPTIONS, AUTH, a.ip.getHostAddress(), true, null);
+                s = new HttpServer(a.ip, port, tls.context, h, LOG, "share");
                 s.start();
                 h.bound(s.port());
                 origin = h.origin();

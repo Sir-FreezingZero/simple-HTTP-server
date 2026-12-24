@@ -4,7 +4,7 @@ package io.github.sirfreezingzero.simplehttp.core;
 public final class Options {
     /** Local page session: opened by one-time link, never by password. */
     public boolean local;
-    public volatile boolean requirePassword = true;
+    /** Always needed. An empty one never matches, so forgetting to set it locks everyone out. */
     public volatile String password = "";
     /** Add files and folders. */
     public volatile boolean upload;
@@ -13,7 +13,7 @@ public final class Options {
     /** Show index.html and run pages. Turns off upload and modify. */
     public volatile boolean website;
     public volatile boolean hidden;
-    /** Content-Security-Policy for pages, or null. */
+    /** Content-Security-Policy for everything a page session sends, or null. */
     public volatile String pagePolicy;
     public volatile String title = "Files";
 
