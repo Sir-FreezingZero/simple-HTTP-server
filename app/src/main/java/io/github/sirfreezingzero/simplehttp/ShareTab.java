@@ -161,7 +161,7 @@ final class ShareTab {
         website.show(site);
         hidden.show(prefs.on(Prefs.HIDDEN));
 
-        Net.Address a = Net.pick(prefs.iface());
+        Net.Address a = Net.pick(act, prefs.iface());
         network.sub((prefs.iface().isEmpty() ? "Automatic" : prefs.iface()) + (a == null ? "  ·  not connected" : "  ·  " + a.label()));
         network.enable(idle);
         port.sub(String.valueOf(prefs.port()));
@@ -215,7 +215,7 @@ final class ShareTab {
         List<String> names = new ArrayList<>(), ids = new ArrayList<>();
         names.add("Automatic");
         ids.add("");
-        for (Net.Address a : Net.list()) {
+        for (Net.Address a : Net.list(act)) {
             names.add(a.label());
             ids.add(a.iface);
         }

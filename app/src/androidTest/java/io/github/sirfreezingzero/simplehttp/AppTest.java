@@ -252,6 +252,11 @@ public class AppTest {
         see(By.text("Sharing"));
         shell("svc wifi disable");
         see(By.textStartsWith("Stopped: the network"));
+        SystemClock.sleep(6000); // let mobile data take over
+        assertTrue("offered mobile data", Net.list(app).isEmpty());
+        see(By.text("Start")).click();
+        see(By.textStartsWith("Connect to Wi-Fi"));
+        assertEquals(ServerService.OFF, ServerService.state);
         shell("svc wifi enable");
 
         // --- dark theme

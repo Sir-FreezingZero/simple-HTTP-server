@@ -160,7 +160,7 @@ public final class ServerService extends Service {
         int mine = ++run;
         Prefs p = new Prefs(this);
         Uri folder = p.shareFolder();
-        Net.Address a = Net.pick(p.iface());
+        Net.Address a = Net.pick(this, p.iface());
         if (folder == null) {
             stopShare("Choose a folder first");
             return;
@@ -256,7 +256,7 @@ public final class ServerService extends Service {
     private void tick() {
         if (state != ON) return;
         if (stopAt != 0 && SystemClock.elapsedRealtime() >= stopAt) stopShare("Stopped: time was up");
-        else if (!Net.has(address)) stopShare("Stopped: the network was lost");
+        else if (!Net.has(this, address)) stopShare("Stopped: the network was lost");
         else main.postDelayed(tick, 5000);
         changed();
     }
