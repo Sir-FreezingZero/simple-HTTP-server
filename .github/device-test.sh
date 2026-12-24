@@ -1,5 +1,4 @@
 #!/bin/bash
-curl -sSL https://services.gradle.org/distributions/gradle-8.14.3-bin.zip.sha256 | sed "s/^/GRADLESUM /"; echo
 # Runs the on-device test and always collects its screenshots.
 ./gradlew --no-daemon connectedDebugAndroidTest
 result=$?

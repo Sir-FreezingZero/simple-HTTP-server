@@ -93,8 +93,9 @@ public final class SiteHandler implements HttpServer.Handler {
         String c = q.cookie(cookie);
         if (opt.local) {
             String link = q.query.get("shs-open");
-            if (link != null && auth.useLink(link)) {
-                r.header("Set-Cookie", cookie + "=" + auth.newSession(null) + "; Path=/; HttpOnly; SameSite=Strict");
+            String made = link == null ? null : auth.openLink(link);
+            if (made != null) {
+                r.header("Set-Cookie", cookie + "=" + made + "; Path=/; HttpOnly; SameSite=Strict");
                 redirect(r, 302, q.path, q.slash);
                 return false;
             }
@@ -126,8 +127,9 @@ public final class SiteHandler implements HttpServer.Handler {
         if (q.method.equals("POST") && q.query.containsKey("login")) {
             String given = Names.parseQuery(q.readForm(4096)).get("password");
             try {
-                if (given != null && auth.check(q.client, given.trim(), opt.password)) {
-                    r.header("Set-Cookie", cookie + "=" + auth.newSession(q.client) + "; Path=/; HttpOnly; SameSite=Strict"
+                String made = given == null ? null : auth.signIn(q.client, given.trim(), opt);
+                if (made != null) {
+                    r.header("Set-Cookie", cookie + "=" + made + "; Path=/; HttpOnly; SameSite=Strict"
                             + (q.secure ? "; Secure" : ""));
                     redirect(r, 303, q.path, q.slash);
                     return false;

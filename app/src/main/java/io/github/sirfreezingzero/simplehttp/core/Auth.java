@@ -117,6 +117,16 @@ public final class Auth {
         allFails = 0;
     }
 
+    /** Password in, session out, or null if it was wrong. One step, so a password change can't fall in between. */
+    synchronized String signIn(String client, String given, Options o) throws HttpError {
+        return check(client, given, o.password) ? newSession(client) : null;
+    }
+
+    /** Link in, session out, or null. */
+    synchronized String openLink(String link) {
+        return useLink(link) ? newSession(null) : null;
+    }
+
     /** Checks a password. Throws 429 while this client is locked out. */
     synchronized boolean check(String client, String given, String expected) throws HttpError {
         if (allFails >= ALL_TRIES) throw new HttpError(429, "Locked after too many wrong passwords.");

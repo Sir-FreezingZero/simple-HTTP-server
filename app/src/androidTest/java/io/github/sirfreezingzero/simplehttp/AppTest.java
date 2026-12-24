@@ -300,6 +300,30 @@ public class AppTest {
         see(By.text("Close")).click();
         home();
 
+        // --- dark theme
+        see(By.text("File Sharing")).click();
+        see(By.desc("Theme")).click();
+        see(By.text("Same as phone"));
+        shot("c-theme");
+        see(By.text("Dark")).click();
+        SystemClock.sleep(1500);
+        see(By.text("Start")).click();
+        see(By.text("Sharing")); // the recreated screen must still follow the server
+        shot("d-dark-live");
+        see(By.text("Show")).click();
+        see(By.text(pw));
+        shot("e-password-must-be-black"); // Android blanks protected screens
+        see(By.text("Log")).click();
+        see(By.text("File Sharing")).click();
+        see(By.text("Show")); // hidden again after leaving the tab
+        see(By.text("Log")).click();
+        shot("f-dark-log");
+        see(By.text("Web Serve")).click();
+        shot("g-dark-web");
+        see(By.text("File Sharing")).click();
+        see(By.text("Stop")).click();
+        see(By.text("Not sharing"));
+        shot("h-dark-off");
         // --- sharing ends when the network does
         see(By.text("File Sharing")).click();
         see(By.text("Start")).click();
@@ -313,29 +337,6 @@ public class AppTest {
         assertEquals(ServerService.OFF, ServerService.state);
         shell("svc wifi enable");
 
-        // --- dark theme
-        SystemClock.sleep(8000); // Wi-Fi comes back
-        see(By.desc("Theme")).click();
-        see(By.text("Same as phone"));
-        shot("c-theme");
-        see(By.text("Dark")).click();
-        SystemClock.sleep(1500);
-        for (int i = 0; i < 10 && ServerService.state != ServerService.ON; i++) {
-            if (ServerService.state == ServerService.OFF) see(By.text("Start")).click();
-            SystemClock.sleep(2000);
-        }
-        shot("d-dark-live");
-        see(By.text("Show")).click();
-        see(By.text(pw));
-        shot("e-password-must-be-black"); // Android blanks protected screens
-        see(By.text("Log")).click();
-        shot("f-dark-log");
-        see(By.text("Web Serve")).click();
-        shot("g-dark-web");
-        see(By.text("File Sharing")).click();
-        see(By.text("Stop")).click();
-        see(By.text("Not sharing"));
-        shot("h-dark-off");
         new Prefs(app).setTheme(0);
     }
 

@@ -64,7 +64,7 @@ final class ShareTab {
                 ui.new Link("Copy", () -> ui.copy(ServerService.url, false)),
                 ui.new Link("QR code", this::showQr),
                 ui.new Link("Send", this::send)));
-        TextView note = ui.text("Browsers warn once. Check that the certificate they show starts and ends like this:", 12, R.color.on_live);
+        TextView note = ui.text("Browsers warn once. The certificate they show must match this:", 12, R.color.on_live);
         note.setPadding(0, ui.dp(10), 0, ui.dp(3));
         live.addView(note);
         print = ui.mono("", 11, R.color.on_live);
@@ -132,7 +132,8 @@ final class ShareTab {
             detail.setText(n == 0 ? left : left + ", " + n + (n == 1 ? " connection" : " connections"));
             detail.setTextColor(ui.color(ink));
             address.setText(ServerService.url);
-            print.setText(ServerService.fingerprint);
+            String p = ServerService.fingerprint;
+            print.setText(p.substring(0, 47) + "\n" + p.substring(48)); // 16 bytes a line
         } else {
             boolean bad = ServerService.message != null;
             detail.setText(bad ? ServerService.message : f == null ? "Choose a folder to start" : "Only this phone can see the folder");
@@ -230,6 +231,7 @@ final class ShareTab {
         l.addView(new QrView(act, ServerService.url), new LinearLayout.LayoutParams(Ui.WRAP, Ui.WRAP));
         TextView t = ui.head(ServerService.url, 18, R.color.text);
         t.setPadding(0, ui.dp(12), 0, 0);
+        t.setGravity(Gravity.CENTER);
         l.addView(t);
         new AlertDialog.Builder(act).setView(l).setPositiveButton("Close", null).show();
     }

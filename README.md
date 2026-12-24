@@ -8,7 +8,7 @@ A small web server for your phone. No ads, no tracking, no third-party libraries
 | **File Sharing** | Lets other devices on your network open one folder in a browser. |
 | **Log** | Shows every request: who asked, for what, and what they got. |
 
-Needs Android 8.0 or later.
+Needs Android 10 or later. Light, dark, or the same as the phone.
 
 ## Install
 
@@ -27,13 +27,13 @@ Then add the repository secrets `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALI
 
 A file manager hands over only the file you tapped, not the folder around it. If a page needs its own styles, scripts or images, the app offers **Allow folder**. Pages in folders you have allowed load everything from then on.
 
-Pages run on a real `http://127.0.0.1` address, so modules, `fetch` and saved data work as they do on a website. **Browser** opens the same page in your usual browser.
+Each page or site runs on its own private `http://….localhost` address, so modules, `fetch` and saved data work as they do on a website. Pages stay off the internet until you allow it. **Browser** opens the same page in your usual browser.
 
 ## File Sharing
 
 Choose a folder, press **Start**, and open the address on another device, or scan the QR code. Visitors can browse, filter, sort, stream video, and download files or whole folders as ZIP.
 
-Uploading, renaming and deleting are off until you turn them on. **Serve as website** shows `index.html` and runs scripts instead of listing files.
+Uploading, renaming and deleting are off until you turn them on. **Open it as a website** shows `index.html` and runs scripts instead of listing files.
 
 Scripts work too: `curl -k -u :PASSWORD -T photo.jpg https://PHONE:8443/`
 
@@ -45,15 +45,9 @@ The phone makes its own certificate, so browsers warn the first time. To be sure
 
 ## Security
 
-- Password and HTTPS (TLS 1.2 or 1.3) are on by default. Five wrong passwords lock that device out, for longer each time.
-- Only the picked folder can be reached. Android enforces this, and the server also refuses `..` and encoded variants.
-- Listens on one network address, never on mobile data. Stops when the network changes, and after an hour unless you choose otherwise.
-- Other websites cannot use a signed-in visitor's session, and DNS rebinding is blocked.
-- Shared HTML files cannot run scripts unless **Serve as website** is on, which also makes the folder read-only.
-- Pages in Web Serve are reachable only from this phone and only through a one-time link from the app.
-- Limits on connections, header size and time stop slow or greedy clients.
+Sharing always needs the password and always uses TLS 1.3. It reaches only the picked folder, never uses mobile data, and turns itself off. [SECURITY.md](SECURITY.md) lists the attacks it defends against, how that is tested, and what is left.
 
-What it does not do: hide that a server is running, protect you after you turn the password or HTTPS off, or make it safe to forward the port to the internet. Use it on networks you trust.
+Use it on networks you trust, and don't forward the port to the internet.
 
 ## Build
 

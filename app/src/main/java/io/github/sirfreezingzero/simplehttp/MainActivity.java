@@ -31,6 +31,7 @@ public final class MainActivity extends Activity {
     private final Handler main = new Handler(Looper.getMainLooper());
     private final AtomicBoolean logQueued = new AtomicBoolean();
     private final Runnable showLog = this::showLog;
+    private final Runnable onServer = this::refresh, onLog = this::queueLog;
     private final LinearLayout[] tabs = new LinearLayout[NAMES.length];
     private Prefs prefs;
     private Ui ui;
@@ -110,6 +111,7 @@ public final class MainActivity extends Activity {
     private void show(int i) {
         at = i;
         prefs.setLastTab(i);
+        if (i != 1) share.conceal();
         title.setText(NAMES[i]);
         for (int k = 0; k < tabs.length; k++) {
             pages[k].setVisibility(k == i ? View.VISIBLE : View.GONE);
@@ -130,6 +132,10 @@ public final class MainActivity extends Activity {
         else log.refresh();
     }
 
+    private void queueLog() {
+        if (!logQueued.getAndSet(true)) main.postDelayed(showLog, 400);
+    }
+
     private void showLog() {
         logQueued.set(false);
         if (at == 2) log.refresh();
@@ -142,17 +148,16 @@ public final class MainActivity extends Activity {
 
     @Override protected void onStart() {
         super.onStart();
-        ServerService.listener = this::refresh;
-        ServerService.LOG.setListener(() -> {
-            if (!logQueued.getAndSet(true)) main.postDelayed(showLog, 400);
-        });
+        ServerService.listener = onServer;
+        ServerService.LOG.setListener(onLog);
         refresh();
     }
 
     @Override protected void onStop() {
         super.onStop();
-        ServerService.listener = null;
-        ServerService.LOG.setListener(null);
+        // A replacement screen may already be listening; leave it alone.
+        if (ServerService.listener == onServer) ServerService.listener = null;
+        ServerService.LOG.removeListener(onLog);
         main.removeCallbacks(showLog);
         logQueued.set(false);
         share.conceal();

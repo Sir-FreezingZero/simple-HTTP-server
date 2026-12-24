@@ -30,6 +30,11 @@ public final class AccessLog {
         listener = r;
     }
 
+    /** Stops this listener, unless another has already taken its place. */
+    public void removeListener(Runnable r) {
+        if (listener == r) listener = null;
+    }
+
     public void add(String source, String client, String text, int status, long bytes) {
         String safe = text.length() > 300 ? text.substring(0, 300) + "…" : text;
         synchronized (lines) {
